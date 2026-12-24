@@ -36,22 +36,24 @@
       <button id="menu-btn" title="Menu (Esc)">Menu</button>
     </div>
     <div id="dogbar">
-      <div id="stamina"><div id="stamina-fill"></div></div>
-      <div id="bark-key">Bark <kbd>E</kbd></div>
       <div id="posture"></div>
+      <div id="stamina"><div id="stamina-fill"></div></div>
+      <div class="keys"><span class="k-run"><kbd>Shift</kbd> Sprint</span><span class="k-sneak"><kbd>Space</kbd> Sneak</span><span id="bark-key"><kbd>E</kbd> Bark</span></div>
     </div>
     <div id="packstrip" hidden></div>
+    <div id="coach" hidden></div>
     <div id="intro" hidden></div>
     <div id="place" hidden></div>
     <div id="toasts"></div>
     <div id="pops"></div>
-    <div id="controls" hidden>WASD move &middot; Shift sprint &middot; Space crouch (hold still: lie down) &middot; E bark &middot; M sound &middot; Esc menu</div>
+    <div id="controls" hidden>WASD move &middot; Stop while sneaking to lie down &middot; M sound &middot; Esc menu</div>
   </div>
   <div id="touch" hidden>
     <div class="stick-zone"></div>
     <div class="stick"><div class="knob"></div></div>
     <div class="buttons">
-      <button class="down">DOWN</button>
+      <button class="sneak" aria-label="Sneak"><svg viewBox="0 0 32 18" aria-hidden="true"><path d="M3.5 15.5c-1.6-3.2 0-6.8 4.4-7.3 3-.3 6.600.6 9.600.4l1.400-3.900c.3-1 1.300-1.200 1.800-.4l.9 1.500 5.800 1.700c1 .3 1.200 1.700.2 2.200l-4 1.800-.8 2.600h3.700c1.500 0 1.500 2 0 2H4.600c-.6 0-.9-.3-1.100-.6z" fill="currentColor"/></svg><b>SNEAK</b></button>
+      <button class="run" aria-label="Sprint"><b>SPRINT</b></button>
       <button class="bark">BARK</button>
     </div>
   </div>

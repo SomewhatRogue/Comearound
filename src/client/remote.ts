@@ -7,9 +7,9 @@
  * - RemoteNet: a friend's tab. Same interface as Net, so the rest of the client can't tell.
  * The host's room still decides everything; friends only ever send intent.
  */
-import { publicView } from '../server/view';
+import { privateView, publicView } from '../server/view';
 import type { ClientMsg, Look, PrivateEvent, PrivateView, PublicView } from '../shared/protocol';
-import { decodeView, encodeView, type WireView } from '../shared/wire';
+import { decodeMe, decodeView, encodeMe, encodeView, type WireMe, type WireView } from '../shared/wire';
 import type { LocalNet } from './local';
 import type { NamedRoomLike, Peer } from './liveroom';
 import type { NetLike } from './net';
@@ -103,12 +103,12 @@ export class HostEnd {
     }
     this.wasSending = true;
     const room = this.local.room;
-    const m: Record<string, [string, number, number]> = {};
+    const m: Record<string, WireMe> = {};
     const e: Record<string, [number, PrivateEvent][]> = {};
     const now = performance.now();
     for (const peer of this.guests.keys()) {
       const d = room.dogOf(peer);
-      if (d) m[peer] = [d.id, Math.round(d.stamina), d.barkCd <= 0 ? 1 : 0];
+      if (d) m[peer] = encodeMe(privateView(room, d));
       const evs = (this.events.get(peer) ?? []).filter((x) => now - x[2] < 2500);
       this.events.set(peer, evs);
       if (evs.length) e[peer] = evs.map(([s, ev]) => [s, ev]);
@@ -164,8 +164,8 @@ export class RemoteNet implements NetLike {
     } catch {
       return;
     }
-    const m = (p.m as Record<string, [string, number, number]> | undefined)?.[mine];
-    this.me = m ? { you: m[0], stamina: m[1], barkReady: !!m[2] } : null;
+    const m = (p.m as Record<string, WireMe> | undefined)?.[mine];
+    this.me = m ? decodeMe(m) : null;
     for (const [seq, ev] of (p.e as Record<string, [number, PrivateEvent][]> | undefined)?.[mine] ?? []) {
       if (seq <= this.lastSeq) continue;
       this.lastSeq = seq;

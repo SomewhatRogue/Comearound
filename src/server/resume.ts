@@ -91,7 +91,7 @@ export function restoreRoom(room: Resumable, save: RoomSave, connected: string[]
   for (const s of save.dogs) {
     const d: Dog = {
       id: s.id, token: s.token, look: s.look, team: s.team, x: s.x, z: s.z, dx: 0, dz: 0, rot: s.rot, wantSprint: false, wantCrouch: false, posture: 'walk', stillFor: 0,
-      stamina: DOG.staminaMax, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: s.bot || connected.includes(s.token), leftAt: room.realClock, heardAt: room.realClock,
+      stamina: DOG.staminaMax, winded: false, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: s.bot || connected.includes(s.token), leftAt: room.realClock, heardAt: room.realClock,
       spectator: s.spectator, bot: null, practising: false, pets: 0, petAt: -9, mud: 0,
     };
     room.dogs.set(d.id, d);

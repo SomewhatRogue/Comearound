@@ -11,6 +11,8 @@ export const DOG = {
   staminaMax: 100,
   staminaDrain: 38,
   staminaRegen: 22,
+  /** Run right out and there's no sprinting until this much is back. */
+  windedUntil: 32,
   barkCooldown: 1.6,
   /** The eye: a crouched dog facing sheep inside this cone and range moves them gently. */
   eyeRange: 7,

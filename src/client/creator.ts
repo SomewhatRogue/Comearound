@@ -59,7 +59,7 @@ export class Creator {
   private racked = '';
   private root = document.getElementById('creator')!;
 
-  constructor(private random: (l: Look) => void) {
+  constructor(private random: (l: Look) => void, private fitness: () => string) {
     this.root.innerHTML = `<div class="turn" aria-hidden="true"></div>
       <header><label class="name"><input id="name-input" maxlength="14" aria-label="Your dog's name" autocomplete="off" spellcheck="false" enterkeyhint="done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></label><p></p></header>
       <section class="wardrobe"><div class="tabs" role="tablist">${TABS.map((t) => `<button role="tab" data-tab="${t}">${TAB_NAMES[t]}</button>`).join('')}</div><div class="rack"></div>
@@ -149,7 +149,7 @@ export class Creator {
     const name = this.root.querySelector<HTMLInputElement>('#name-input')!;
     if (document.activeElement !== name && name.value !== l.name) name.value = l.name;
     this.fit();
-    this.root.querySelector('header p')!.innerHTML = `<b>${BREED_NAMES[l.breed]}.</b> ${TRAITS[l.breed]}`;
+    this.root.querySelector('header p')!.innerHTML = `<b>${BREED_NAMES[l.breed]}.</b> ${TRAITS[l.breed]}${this.fitness()}`;
     for (const b of this.root.querySelectorAll<HTMLElement>('[data-tab]')) {
       b.setAttribute('aria-selected', String(b.dataset.tab === this.tab));
       if (b.dataset.tab === 'voice') b.textContent = l.breed === 'chicken' ? 'Bawk' : 'Bark';

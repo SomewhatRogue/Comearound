@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { GameRoom } from '../src/server/game';
 import { isPenned } from '../src/server/flock';
-import { publicView } from '../src/server/view';
-import { decodeView, encodeView } from '../src/shared/wire';
+import { privateView, publicView } from '../src/server/view';
+import { levelAt, staminaFor } from '../src/shared/fitness';
+import { decodeMe, decodeView, encodeMe, encodeView } from '../src/shared/wire';
 import { CAST, MOOD, VALLEY, inside, trackAt } from '../src/shared/valley';
-import { TRACTOR } from '../src/shared/tuning';
+import { DOG, TRACTOR } from '../src/shared/tuning';
 
 const d = VALLEY.drive!;
 /** A drive under way with one human dog, parked out of everyone's way. */
@@ -144,5 +145,47 @@ describe('The Long Drive', () => {
     const roll = end.fieldScores[0][0].roll!;
     expect(roll).toHaveLength(5);
     expect(roll.filter((r) => r.order > 0)).toHaveLength(4);
+  });
+});
+
+describe('Stamina', () => {
+  const sprint = (room: GameRoom, dog: { dx: number; dz: number; wantSprint: boolean }, sec: number) => {
+    let ran = 0;
+    for (let t = 0; t < sec; t += 0.05) {
+      Object.assign(dog, { dx: Math.sin(t * 3), dz: Math.cos(t * 3), wantSprint: true });
+      room.tick(0.05);
+      if ((dog as unknown as { posture: string }).posture === 'sprint') ran += 0.05;
+      else break;
+    }
+    return ran;
+  };
+
+  it('runs out, then needs a breather before the next sprint', () => {
+    const { room, dog, run } = drive();
+    expect(sprint(room, dog, 10)).toBeLessThan(3);
+    expect(dog.winded).toBe(true);
+    run(0.5, () => Object.assign(dog, { wantSprint: true, dx: 1 }));
+    expect(dog.posture).toBe('walk');
+    run(1.5, () => Object.assign(dog, { wantSprint: false, dx: 0 }));
+    expect(dog.winded).toBe(false);
+  });
+
+  it('a fitter dog sprints longer, and can get fitter mid-run, but not in versus', () => {
+    const { room, dog } = drive();
+    room.message('c1', JSON.stringify({ t: 'look', look: { ...dog.look, coat: 'cream', fit: 10 } }));
+    expect(dog.look.fit).toBe(10);
+    expect(dog.look.coat).not.toBe('cream');
+    for (let i = 0; i < 100; i++) room.tick(0.05);
+    expect(dog.stamina).toBe(180);
+    expect(sprint(room, dog, 10)).toBeGreaterThan(4.5);
+    expect(staminaFor(10, true)).toBe(DOG.staminaMax);
+    expect(staminaFor(999, false)).toBe(180);
+    const me = privateView(room, dog);
+    expect(decodeMe(JSON.parse(JSON.stringify(encodeMe(me))))).toEqual(me);
+    expect(decodeView(JSON.parse(JSON.stringify(encodeView(publicView(room))))).dogs[0].look.fit).toBe(10);
+  });
+
+  it('levels come with metres sprinted, the first one quickly', () => {
+    expect([0, 149, 150, 449, 450, 8249, 8250, 1e6].map(levelAt)).toEqual([0, 0, 1, 1, 2, 9, 10, 10]);
   });
 });

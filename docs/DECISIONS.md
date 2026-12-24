@@ -2,6 +2,27 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: Sprint button, stamina that grows, and Down becomes Sneak (Claude Opus 5.6)
+
+Kyle: wants a sprint button and a stamina meter that can get better with time; people don't get what
+Down does.
+
+**Sprint.** Phones have a Sprint button (hold it, or tap to keep running). Dragging past the stick's ring
+no longer sprints: nobody knew, and it scared sheep by accident. The ring round the button is your
+stamina; a computer has the bar. Run right out and you're puffed: no sprinting until 32 is back,
+instead of stuttering at zero.
+
+**Fitness.** Every metre you sprint counts, 10 levels, each +8 stamina (100 up to 180), the first after
+150 m. Extra stamina shows as a second ring. It belongs to the player, not the breed, and lives on
+their device (`cb-sprinted`); `Look.fit` carries it to the room, which clamps it. Versus ignores it, so
+teams stay even. It is the one unlock that is more than looks.
+
+**Sneak.** Down did two jobs and named neither. The button says SNEAK, then GET UP while it's on, and a
+label says what you're doing and what the sheep do ("Lying down: sheep near you settle").
+
+**Tips.** `coach.ts`: four one-line tips in your first runs (sneak, lie down, sprint, bark), each gone
+once you've done it. Menu, "Show me the tips again".
+
 ## 2026-12-24: Duchess loses the bell, and the bots learn Button (Claude Opus 5.6)
 
 Kyle: the sheep with the bell is annoying, too much of a thing; Button follows Scout and Scout stops.

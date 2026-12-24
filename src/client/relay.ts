@@ -7,9 +7,9 @@
  *   (plus each friend's stamina and bark) goes out to everyone about 15 times a second.
  * - RelayNet: a friend's end, with the same interface as Net, so the rest of the client can't tell.
  */
-import { publicView } from '../server/view';
+import { privateView, publicView } from '../server/view';
 import type { ClientMsg, Look, PrivateEvent, PrivateView, PublicView } from '../shared/protocol';
-import { decodeView, encodeView, type WireView } from '../shared/wire';
+import { decodeMe, decodeView, encodeMe, encodeView, type WireMe, type WireView } from '../shared/wire';
 import type { LocalNet } from './local';
 import type { NetLike } from './net';
 
@@ -210,10 +210,10 @@ export class RelayHost {
   private broadcast(): void {
     if (!this.guests.size) return;
     const room = this.local.room;
-    const m: Record<string, [string, number, number]> = {};
+    const m: Record<string, WireMe> = {};
     for (const id of this.guests) {
       const d = room.dogOf(id);
-      if (d) m[id] = [d.id, Math.round(d.stamina), d.barkCd <= 0 ? 1 : 0];
+      if (d) m[id] = encodeMe(privateView(room, d));
     }
     this.sock.send('*', { s: encodeView(publicView(room)), m });
   }
@@ -244,7 +244,7 @@ export class RelayNet implements NetLike {
   handle(m: RelayMsg): void {
     if (m.t !== 'msg' || m.from !== this.hostId) return;
     if (m.cn) this.hostConn = m.cn;
-    const d = m.d as { s?: WireView; m?: Record<string, [string, number, number]>; ev?: PrivateEvent };
+    const d = m.d as { s?: WireView; m?: Record<string, WireMe>; ev?: PrivateEvent };
     if (d.ev) return this.onEvent(d.ev);
     if (!d.s) return;
     const mine = d.m?.[this.id];
@@ -254,7 +254,7 @@ export class RelayNet implements NetLike {
     } catch {
       return;
     }
-    this.me = { you: mine[0], stamina: mine[1], barkReady: !!mine[2] };
+    this.me = decodeMe(mine);
     this.lastAt = performance.now();
     this.onState();
   }

@@ -1,10 +1,12 @@
 /**
- * Input: keyboard on desktop, a thumbstick and three buttons on phones (held sideways).
- * Keyboard: WASD or arrows to move, Shift to sprint, Space (or C) to crouch (hold still to lie
- * down), E (or B, or Enter) to bark, M for sound, Esc for the menu.
- * Touch: drag anywhere (not on a button or panel) to steer (drag past the ring to sprint), BARK, a DOWN
- * toggle for crouching, and a SPRINT button you hold.
+ * Input: keyboard on desktop, a thumbstick and three buttons on phones.
+ * Keyboard: WASD or arrows to move, Shift to sprint, Space (or C) to sneak (stop to lie down), E (or
+ * B, or Enter) to bark, M for sound, Esc for the menu.
+ * Touch: drag anywhere (not on a button or panel) to steer; BARK; SNEAK is a switch; SPRINT works
+ * held down, or tapped to run until you tap again, let go of the stick or run out of breath.
  */
+import { RING } from './stamina';
+
 export const isTouch = (() => {
   try {
     return matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || new URLSearchParams(location.search).has('touch');
@@ -44,8 +46,10 @@ export class Input {
    * Never compare ids to zero: iOS hands out touch identifiers that can be negative, and an
    * `id >= 0` test once made every drag on an iPhone count as "not held".
    */
-  private stick: { id: string | null; ox: number; oz: number; x: number; z: number; full: boolean; at: number; far: number } = { id: null, ox: 0, oz: 0, x: 0, z: 0, full: false, at: 0, far: 0 };
+  private stick: { id: string | null; ox: number; oz: number; x: number; z: number; at: number; far: number } = { id: null, ox: 0, oz: 0, x: 0, z: 0, at: 0, far: 0 };
   private touchCrouch = false;
+  /** The Sprint button: held, or tapped on (`lock`). */
+  private run = { held: false, lock: false, at: 0 };
 
   constructor() {
     addEventListener('keydown', (e) => {
@@ -78,12 +82,26 @@ export class Input {
     let crouch = has(' ', 'c', 'control');
     if (this.stick.id !== null) {
       [dx, dz] = [this.stick.x, this.stick.z];
-      sprint ||= this.stick.full;
     }
+    sprint ||= this.run.held || this.run.lock;
     crouch ||= this.touchCrouch;
     if (this.blockedNow) [dx, dz, sprint, crouch] = [0, 0, false, false];
     [this.dx, this.dz, this.sprint, this.crouch] = [dx, dz, sprint && !crouch, crouch];
+    if (this.touchOn) this.lightButtons();
     this.onChange();
+  }
+
+  /** The buttons say what they'll do next, and the knob lights up while you sprint. */
+  private lightButtons(): void {
+    const sneak = document.querySelector('#touch .sneak')!;
+    if (sneak.classList.toggle('on', this.touchCrouch) !== (sneak.lastElementChild!.textContent === 'GET UP')) sneak.lastElementChild!.textContent = this.touchCrouch ? 'GET UP' : 'SNEAK';
+    document.querySelector('#touch .run')!.classList.toggle('on', this.sprint);
+    document.querySelector('#touch .stick')!.classList.toggle('sprint', this.sprint);
+  }
+
+  /** Out of breath: a tapped-on sprint is over (a held one picks up again when you've got your breath back). */
+  puffed(): void {
+    if (this.run.lock) [this.run.lock] = [false], this.update();
   }
 
   /**
@@ -103,6 +121,7 @@ export class Input {
     document.body.classList.add('touch');
     document.getElementById('controls')?.setAttribute('hidden', '');
     const pad = document.getElementById('touch')!;
+    pad.querySelector('.run')!.insertAdjacentHTML('afterbegin', RING);
     pad.hidden = false;
     const base = pad.querySelector<HTMLElement>('.stick')!;
     const knob = pad.querySelector<HTMLElement>('.knob')!;
@@ -117,7 +136,7 @@ export class Input {
       // Only a focused text field needs letting go of; blurring anything else can blur the window.
       const focused = document.activeElement as HTMLElement | null;
       if (focused?.tagName === 'INPUT') focused.blur();
-      Object.assign(this.stick, { id, ox: x, oz: y, x: 0, z: 0, full: false, at: performance.now(), far: 0 });
+      Object.assign(this.stick, { id, ox: x, oz: y, x: 0, z: 0, at: performance.now(), far: 0 });
       base.style.left = `${x}px`;
       base.style.top = `${y}px`;
       base.classList.add('on');
@@ -133,18 +152,16 @@ export class Input {
       if (l > R) [x, z] = [(x / l) * R, (z / l) * R];
       knob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${z}px))`;
       const m = Math.min(1, l / R);
-      // A small dead zone, then a straight response; pushed past the edge means sprint.
+      // A small dead zone, then a straight response.
       const k = m < 0.15 ? 0 : m;
       [this.stick.x, this.stick.z] = l > 0 ? [(x / Math.min(l, R)) * k, (z / Math.min(l, R)) * k] : [0, 0];
-      this.stick.full = l > R * 1.25;
-      // Sprinting (dragged past the ring's edge): the knob lights up.
-      base.classList.toggle('sprint', this.stick.full);
       this.update();
     };
     const end = (id: string) => {
       if (id !== this.stick.id) return;
       this.stick.id = null;
-      base.classList.remove('on', 'sprint');
+      this.run.lock = false;
+      base.classList.remove('on');
       this.update();
       // Quick and barely moved: a tap, not a drag.
       if (performance.now() - this.stick.at < 350 && this.stick.far < 14) this.onTap(this.stick.ox, this.stick.oz);
@@ -183,14 +200,26 @@ export class Input {
       if (up) for (const ev of ['pointerup', 'pointerleave'] as const) el.addEventListener(ev, (e) => e.pointerType !== 'touch' && up());
     };
     press(btn('.bark'), () => this.onBark());
-    press(btn('.down'), () => {
+    press(btn('.sneak'), () => {
       this.touchCrouch = !this.touchCrouch;
-      btn('.down').classList.toggle('on', this.touchCrouch);
+      this.run.lock = false;
+      this.update();
+    });
+    press(btn('.run'), () => {
+      const was = this.run.lock;
+      Object.assign(this.run, { held: true, lock: false, at: was ? 0 : performance.now() });
+      this.touchCrouch = false;
+      this.update();
+    }, () => {
+      if (!this.run.held) return;
+      // A quick tap, not a hold: keep running.
+      Object.assign(this.run, { held: false, lock: performance.now() - this.run.at < 260 && this.stick.id !== null });
       this.update();
     });
     // Switching away mid-drag: let go of the stick.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'hidden') return;
+      this.run.held = this.run.lock = false;
       if (this.stick.id !== null) end(this.stick.id);
     });
     // The page itself never scrolls or zooms under a thumb. Anything that should scroll must be named here.

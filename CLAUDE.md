@@ -34,6 +34,8 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
   Pictures: solo build, then `SIZE=phone|wide|desk SHOTS='home,dog>[data-v="dog"]' node scripts/menu-shots.cjs`.
   Look at all three sizes, and run `node scripts/swipe-check.cjs` (page-wide swipes are blocked unless
   `input.ts` lets that element scroll). Browser tests tap arms through `menu(page, 'friends')`; `?meadow` starts outside.
+- **Controls:** `input.ts` (Sprint, Sneak, Bark), `stamina.ts` (ring, bar, fitness), `coach.ts` (first-run
+  tips). Check a computer as well as a phone: the touch buttons only exist after a touch.
 - `node scripts/coop-probe.cjs` (dev server up on 8787): two tabs play together over the stand-in
   live room (`?fakeroom`): join, move, bark, start a run, host leaves.
 - `npm run test:online`: online rooms in real browsers, several players each in their own

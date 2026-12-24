@@ -8,6 +8,7 @@
 import { COURSES, PRACTICE, TRIALS, type FieldDef } from '../shared/field';
 import { BREEDS, COLLARS, DEFAULT_COAT, EYES, botLook, coatsFor, type Breed } from '../shared/looks';
 import { botSeats, type ClientMsg, type Look, type PrivateEvent, type ServerMsg } from '../shared/protocol';
+import { cleanFit, staminaFor } from '../shared/fitness';
 import { Rng } from '../shared/rng';
 import { DOG } from '../shared/tuning';
 import { makeBrain, tickBot } from './bots';
@@ -111,7 +112,8 @@ export class GameRoom implements Room {
         bark(this, d);
         break;
       case 'look':
-        if (this.phase === 'lobby') d.look = cleanLook(m.look);
+        // Mid-run your dog keeps its coat, but it can get fitter.
+        d.look = this.phase === 'lobby' ? cleanLook(m.look) : { ...d.look, fit: cleanFit(m.look?.fit) };
         break;
       case 'practise':
         setPractising(this, d, !!m.on);
@@ -315,6 +317,7 @@ function cleanLook(l: Partial<Look> | undefined): Look {
     coat: coatsFor(breed).some((c) => c.id === l?.coat) ? String(l!.coat) : DEFAULT_COAT[breed],
     collar: COLLARS.includes(String(l?.collar)) ? String(l!.collar) : COLLARS[0],
     eyes: EYES.some((e) => e.id === l?.eyes) ? String(l!.eyes) : 'brown',
+    ...(cleanFit(l?.fit) ? { fit: cleanFit(l?.fit) } : {}),
     build: Math.max(-2, Math.min(2, Math.round(Number(l?.build) || 0))),
     ...(l?.voice === undefined || l?.voice === null ? {} : { voice: Math.max(-2, Math.min(2, Math.round(Number(l.voice) || 0))) }),
   };
@@ -323,7 +326,7 @@ function cleanLook(l: Partial<Look> | undefined): Look {
 function blankDog(id: string, token: string, look: Look): Dog {
   return {
     id, token, look, team: 0, x: 0, z: 0, dx: 0, dz: 0, rot: 0, wantSprint: false, wantCrouch: false, posture: 'walk', stillFor: 0,
-    stamina: DOG.staminaMax, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: false, leftAt: 0, heardAt: 0, spectator: false, bot: null,
+    stamina: staminaFor(look.fit, false), winded: false, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: false, leftAt: 0, heardAt: 0, spectator: false, bot: null,
     practising: false, pets: 0, petAt: -9, mud: 0,
   };
 }

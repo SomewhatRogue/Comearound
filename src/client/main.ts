@@ -29,7 +29,9 @@ import { IntroTour } from './intro';
 import { DriveCamera } from './valley/camera';
 import { titleWalk } from './valley/title';
 import { PERCH, STAND_DAY, Stand } from './valley/stand';
+import { Coach } from './coach';
 import { packStrip } from './pack';
+import { Fitness } from './stamina';
 import { takePortrait } from './portraits';
 import { DriveHud } from './valley/hud';
 import { groundAt } from './valley/ground';
@@ -97,6 +99,9 @@ let look: Look = (() => {
     return null;
   }
 })() ?? { name: NAMES[Math.floor(Math.random() * NAMES.length)], breed: 'collie', coat: DEFAULT_COAT.collie, collar: COLLARS[Math.floor(Math.random() * COLLARS.length)], eyes: 'blue' };
+// Stamina that gets better with time: it's yours, whichever dog you are today.
+const fitness = new Fitness();
+look = { ...look, fit: fitness.level };
 if (params.get('name')) look = { ...look, name: params.get('name')!.slice(0, 14) };
 if (params.get('breed') && (BREEDS as readonly string[]).includes(params.get('breed')!)) look = { ...look, breed: params.get('breed') as Look['breed'], coat: DEFAULT_COAT[params.get('breed') as Look['breed']] };
 
@@ -118,6 +123,8 @@ const local = solo || online ? new LocalNet(() => look) : null;
 const net = new SwitchNet(local ?? new Net(room, token, () => look));
 // The shareable page: friends who have it open can join each other's games over the viewer's live room.
 const party = solo && local ? new Party(local, net, () => look, token) : online && local ? new Online(room, token, local, net, () => look) : null;
+const coach = new Coach();
+document.addEventListener('coach-again', () => coach.again());
 const panels = new Panels((m) => net.send(m), look, (l) => { look = l; store.set('tac-dog', JSON.stringify(l)); }, room, solo, party);
 if (params.has('meadow')) panels.home = false;
 if (party) {
@@ -174,6 +181,13 @@ input.onBark = () => net.send({ t: 'bark' });
 input.onEscape = () => (panels.menuOpen = !panels.menuOpen);
 document.getElementById('menu-btn')!.addEventListener('click', () => (panels.menuOpen = !panels.menuOpen));
 
+panels.fitness = () => fitness.html();
+fitness.onLevel = (n) => {
+  panels.setFit(n);
+  hud.toast(`${look.name} is getting fitter! Longer sprints from now on.`);
+  sfx.agility(6, 8);
+};
+
 net.onEvent = (ev) => {
   if (ev.kind === 'naughty') {
     hud.naughty(ev.words);
@@ -208,6 +222,7 @@ entities.onBleat = (at) => sounds.bleat(Math.hypot(at.x - predicted.x, at.z - pr
 
 const predicted = { x: 0, z: 0, rot: 0 };
 let havePrediction = false;
+let puffed = false;
 let idleFor = 0;
 let lastSent = '';
 let sent = 0;
@@ -343,7 +358,12 @@ function frame(now: number) {
     if (!havePrediction) [predicted.x, predicted.z, predicted.rot, havePrediction] = [me.x, me.z, me.rot, true];
     const len = Math.hypot(input.dx, input.dz);
     const canMove = !me.spectator && !me.frozen && (pub.phase === 'playing' || pub.phase === 'lobby');
-    const sprinting = input.sprint && !input.crouch && net.me.stamina > 1;
+    const sprinting = input.sprint && !input.crouch && net.me.stamina > 0 && !net.me.winded;
+    if (net.me.winded) {
+      input.puffed();
+      if (!puffed) hud.floatText('puff puff', new THREE.Vector3(predicted.x, 0.4, predicted.z), stage.camera, 'puffed');
+    }
+    puffed = net.me.winded;
     if (canMove && len > 0.1) {
       const ground = (inMud(field, predicted.x, predicted.z) ? HAZARD.mudSlow : inWater(field, predicted.x, predicted.z) ? HAZARD.wadeSlow : 1) * (nearLowFence(field, predicted.x, predicted.z) < DOG.hopWithin * (sprinting ? 1.5 : 1) ? (sprinting ? DOG.hopSlowSprint : DOG.hopSlow) : 1);
       const speed = (input.crouch ? DOG.crouch : sprinting ? DOG.sprint : DOG.walk) * ground;
@@ -353,6 +373,7 @@ function frame(now: number) {
       predicted.z += (input.dz / len) * speed * k * dt;
       [predicted.x, predicted.z] = collide(field, predicted.x, predicted.z, DOG.radius, { from, gateShut: pub.mode === 'versus' && pub.phase !== 'lobby', water: false, hop: true });
       predicted.rot = Math.atan2(input.dx, input.dz);
+      if (sprinting) fitness.ran(Math.hypot(predicted.x - from.x, predicted.z - from.z));
       idleFor = 0;
     } else idleFor += dt;
     const err = Math.hypot(predicted.x - me.x, predicted.z - me.z);
@@ -381,6 +402,7 @@ function frame(now: number) {
     minimap.draw(pub, field, me.id, now);
     hud.update(pub, net.me);
     input.setBarkReady(net.me.barkReady);
+    coach.update(pub, me.id, dt);
     if (party) watchPack(pub, net.me.you);
     packStrip(pub, net.me.you);
     panels.render(pub, net.me);

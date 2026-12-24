@@ -3,6 +3,7 @@
  * and still, and barking. What dogs do TO sheep lives in flock.ts.
  */
 import { inMud, inWater, nearLowFence } from '../shared/field';
+import { staminaFor } from '../shared/fitness';
 import { DOG, HAZARD, WEATHER } from '../shared/tuning';
 import { collide, separate } from './physics';
 import type { Dog, Room } from './state';
@@ -15,9 +16,11 @@ export function moveDog(room: Room, d: Dog, dt: number): void {
   d.cower = Math.max(0, d.cower - dt);
   const len = d.frozen > 0 ? 0 : Math.hypot(d.dx, d.dz);
   const moving = len > 0.1;
-  const canSprint = d.wantSprint && moving && d.stamina > 1;
+  const canSprint = d.wantSprint && moving && !d.winded && d.stamina > 0;
   d.posture = d.wantCrouch || d.cower > 0 ? 'crouch' : canSprint ? 'sprint' : 'walk';
-  d.stamina = Math.max(0, Math.min(DOG.staminaMax, d.stamina + (d.posture === 'sprint' ? -DOG.staminaDrain : DOG.staminaRegen) * dt));
+  d.stamina = Math.max(0, Math.min(staminaOf(room, d), d.stamina + (d.posture === 'sprint' ? -DOG.staminaDrain : DOG.staminaRegen) * dt));
+  if (d.stamina <= 0) d.winded = true;
+  else if (d.stamina >= DOG.windedUntil) d.winded = false;
   d.barkCd = Math.max(0, d.barkCd - dt);
   d.stillFor = moving ? 0 : d.stillFor + dt;
   // Mud: a wallow cakes you quickly; wading through water washes it off; otherwise it dries and
@@ -42,6 +45,9 @@ export function moveDog(room: Room, d: Dog, dt: number): void {
   const gateShut = (room.mode === 'versus' && room.phase !== 'lobby') || !!d.bot || !!d.auto;
   [d.x, d.z] = collide(room.field, d.x, d.z, DOG.radius, { from, gateShut, water: false, hop: true });
 }
+
+/** How much stamina this dog can hold: more when it's fitter, but everyone's even in versus. */
+export const staminaOf = (room: Room, d: Dog): number => staminaFor(d.look.fit, room.mode === 'versus' && room.phase !== 'lobby');
 
 /** Dogs don't stack on top of each other. */
 export function separateDogs(room: Room): void {

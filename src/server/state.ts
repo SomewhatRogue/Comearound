@@ -40,6 +40,8 @@ export interface Dog {
   /** Seconds crouched and still: past a moment, the dog lies down and gives the sheep "eye". */
   stillFor: number;
   stamina: number;
+  /** Out of breath: no sprinting until some is back. */
+  winded: boolean;
   /** Seconds left frozen under the goat's stare. */
   frozen: number;
   barkCd: number;

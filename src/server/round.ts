@@ -7,7 +7,8 @@
  */
 import { COURSES, VERSUS_POOL, inPen } from '../shared/field';
 import type { FieldScore, Mode } from '../shared/protocol';
-import { DOG, HAZARD, SCORE } from '../shared/tuning';
+import { HAZARD, SCORE } from '../shared/tuning';
+import { staminaOf } from './dogs';
 import { isPenned, spawnFlock } from './flock';
 import { goatPenned, makeGoats } from './goat';
 import { startWind } from './wind';
@@ -49,7 +50,7 @@ export function startField(room: Room): void {
   for (const d of activeDogs(room)) {
     const starts = room.field.starts.filter((s) => s.team === d.team);
     const s = starts[counts[d.team]++ % starts.length];
-    Object.assign(d, { x: s.x + room.rng.range(-0.5, 0.5), z: s.z + room.rng.range(-0.5, 0.5), dx: 0, dz: 0, stamina: DOG.staminaMax, frozen: 0, cower: 0, barkCd: 0, fieldBarks: 0, stillFor: 0, mud: 0 });
+    Object.assign(d, { x: s.x + room.rng.range(-0.5, 0.5), z: s.z + room.rng.range(-0.5, 0.5), dx: 0, dz: 0, stamina: staminaOf(room, d), winded: false, frozen: 0, cower: 0, barkCd: 0, fieldBarks: 0, stillFor: 0, mud: 0 });
   }
   room.phase = 'intro';
   room.timeLeft = INTRO_SEC;

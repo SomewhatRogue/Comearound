@@ -11,7 +11,7 @@ export type Posture = 'walk' | 'sprint' | 'crouch';
 
 /** `build`: -2 lean, -1 trim, 0 regular, 1 chunky, 2 chonk (missing means regular).
  * `voice`: the bark, -2 deep to 2 squeaky (missing means it follows the breed and build). */
-export interface Look { name: string; breed: Breed; coat: string; collar: string; eyes: string; build?: number; voice?: number }
+export interface Look { name: string; breed: Breed; coat: string; collar: string; eyes: string; build?: number; voice?: number; /** How fit: a longer sprint (fitness.ts). */ fit?: number }
 
 export type ClientMsg =
   | { t: 'hello'; token: string; look: Look }
@@ -142,6 +142,10 @@ export interface PublicView {
 export interface PrivateView {
   you: string;
   stamina: number;
+  /** How much this dog can hold. */
+  staminaMax: number;
+  /** Ran right out: no sprinting until some breath is back. */
+  winded: boolean;
   barkReady: boolean;
 }
 

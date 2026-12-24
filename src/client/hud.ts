@@ -5,14 +5,15 @@
 import * as THREE from 'three';
 import { fieldById } from '../shared/field';
 import type { PrivateView, PublicView } from '../shared/protocol';
-import { DOG } from '../shared/tuning';
 import { TEAM_NAMES } from './scene';
 import { sfx } from './sfx';
+import { drawStamina } from './stamina';
 
 const $ = (id: string) => document.getElementById(id)!;
 
 export class Hud {
   private naughtyTimer: ReturnType<typeof setTimeout> | undefined;
+  private postureKey = '-';
   private introKey = '';
   private countKey = '';
   /** The Long Drive: which stretch the flock has reached (valley/hud.ts). */
@@ -57,10 +58,15 @@ export class Hud {
     const self = pub.dogs.find((d) => d.id === me.you);
     const show = !!self && !self.spectator && (playing || pub.phase === 'lobby');
     $('dogbar').style.display = show ? '' : 'none';
-    $('stamina-fill').style.width = `${(me.stamina / DOG.staminaMax) * 100}%`;
-    $('stamina').classList.toggle('low', me.stamina < 25);
+    if (show) drawStamina(me);
     $('bark-key').classList.toggle('cool', !me.barkReady);
-    $('posture').textContent = !self ? '' : self.frozen ? 'Frozen by the goat!' : self.cower ? 'Eek! Lightning!' : self.down ? 'Lying down: sheep settle' : self.posture === 'crouch' ? 'Crouched: giving the eye' : self.posture === 'sprint' ? 'Sprinting' : '';
+    const [what, why] = !self ? ['', ''] : self.frozen ? ['Frozen', 'the goat is staring you down'] : self.cower ? ['Eek!', 'lightning'] : self.down ? ['Lying down', 'sheep near you settle'] : self.posture === 'crouch' ? ['Sneaking', 'sheep walk on calmly'] : me.winded ? ['Out of puff', 'getting your breath back'] : self.posture === 'sprint' ? ['Sprinting', 'sheep scatter'] : ['', ''];
+    const pk = what && `<b>${what}</b> ${why}`;
+    if (pk !== this.postureKey) {
+      this.postureKey = pk;
+      $('posture').innerHTML = pk;
+      $('posture').hidden = !pk;
+    }
 
     // The intro card: field name, a tip, and the team you're on.
     const ik = pub.phase === 'intro' ? `${pub.fieldId}|${pub.fieldIdx}` : '';

@@ -3,7 +3,7 @@
  * the private half is your own stamina and bark cooldown.
  */
 import type { PrivateView, PublicView } from '../shared/protocol';
-import { isDown } from './dogs';
+import { isDown, staminaOf } from './dogs';
 import { isPenned } from './flock';
 import { goatPenned } from './goat';
 import { inLineup } from './lobby';
@@ -38,6 +38,6 @@ export function publicView(room: Room): PublicView {
   };
 }
 
-export function privateView(_room: Room, d: Dog): PrivateView {
-  return { you: d.id, stamina: Math.round(d.stamina), barkReady: d.barkCd <= 0 };
+export function privateView(room: Room, d: Dog): PrivateView {
+  return { you: d.id, stamina: Math.round(d.stamina), staminaMax: staminaOf(room, d), winded: d.winded, barkReady: d.barkCd <= 0 };
 }

@@ -35,7 +35,9 @@ export class Panels {
   /** The course the host has picked for the trials. */
   private course: CourseId = 'gentle';
   /** The dog creator (how far you've turned your dog, pats). */
-  readonly creator = new Creator((l) => this.setLook(l));
+  /** The stamina line on the My dog page (stamina.ts). */
+  fitness: () => string = () => '';
+  readonly creator = new Creator((l) => this.setLook(l), () => this.fitness());
   /** Bot dogs fill the empty spots (the host's choice, remembered in this browser). */
   private bots = store.get('tac-bots') !== '0';
   private bests: Record<CourseId, number> = { drive: Number(store.get('tac-best-drive') ?? 0) || 0, gentle: Number(store.get('tac-best-trials') ?? 0) || 0, tricky: Number(store.get('tac-best-tricky') ?? 0) || 0, wild: Number(store.get('tac-best-wild') ?? 0) || 0, challenge: Number(store.get('tac-best-challenge') ?? 0) || 0, highland: Number(store.get('tac-best-highland') ?? 0) || 0 };
@@ -71,7 +73,14 @@ export class Panels {
     this.keys = { lobby: '', modal: '', bar: '', home: '', dog: this.keys.dog };
   }
 
-  private setLook(l: Look, rerender = true): void {
+  /** Your dog got fitter: say so to the room, and keep it. */
+  setFit(fit: number): void {
+    this.setLook({ ...this.look, fit }, false);
+  }
+
+  private setLook(to: Look, rerender = true): void {
+    // However the dog changes, its fitness is yours.
+    const l = { ...to, fit: to.fit ?? this.look.fit ?? 0 };
     this.look = l;
     this.saveLook(l);
     this.send({ t: 'look', look: l });
@@ -106,6 +115,10 @@ export class Panels {
     if (act === 'meadow') [this.home, this.sheet] = [false, null];
     if (act === 'home') [this.home, this.sheet] = [true, null];
     if (act === 'help') this.menuOpen = true;
+    if (act === 'coach') {
+      document.dispatchEvent(new Event('coach-again'));
+      this.menuOpen = false;
+    }
     if (act === 'audio') document.dispatchEvent(new CustomEvent('toggle-audio', { detail: v }));
     if (act === 'start') this.startPick(v === 'versus' ? 'versus' : this.course);
     if (act === 'again') this.startPick(v as CourseId | 'versus');
@@ -321,15 +334,15 @@ function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
   const chip = (k: 'sound' | 'music', name: string) => `<button class="chip ${on(k) ? 'on' : ''}" data-act="toggle" data-v="${k}">${name}: ${on(k) ? 'on' : 'off'}</button>`;
   return `<div class="sheet menu"><button class="x" data-act="close">Close</button><div class="audio-row">${chip('sound', 'Sound')}${chip('music', 'Music')}</div>${hostTools}${fieldById(pub.fieldId).drive ? `<h2>Who's who</h2>${castList()}` : ''}<h2>How to herd</h2><ol>
     <li><b>Get the sheep into the pen</b>, through the gate. They count once they're inside. Every sheep in (and held for a moment) ends the field early, and the time left is bonus points.</li>
-    <li><b>Sheep move away from dogs.</b> Walking pushes them; sprinting (Shift, or on a phone drag past the ring) scatters them. Circle wide to get <b>behind</b> them (on the far side from the gate) before you push.</li>
-    <li><b>Crouch</b> (<b>Space</b>, or <b>DOWN</b> on a phone) to stalk. Face the sheep and you give them <b>the eye</b> (the pale cone): they drift away calmly, without panicking.</li>
-    <li><b>Lie down</b>: crouch and hold still. Sheep near you settle (the green ring). Good for holding a flock or a gate.</li>
+    <li><b>Sheep move away from dogs.</b> Walking pushes them; sprinting (<b>Shift</b>, or hold <b>SPRINT</b> on a phone) scatters them. Run out of puff and you have to get your breath back; the more you sprint, the longer your dog can. Circle wide to get <b>behind</b> them (on the far side from the gate) before you push.</li>
+    <li><b>Sneak</b> (<b>Space</b>, or <b>SNEAK</b> on a phone) to herd without a fuss. Face the sheep and you give them <b>the eye</b> (the pale cone): they walk on calmly, without panicking.</li>
+    <li><b>Lie down</b>: stop while you're sneaking. Sheep near you settle (the green ring). Good for holding a flock or a gate.</li>
     <li><b>Bark</b> (<b>E</b>) sends sheep running fast. It has a cooldown, costs calm-herding points, and <b>the goat hates it</b>: bark near it too often and it walks over, stares you down and you freeze. <i>NAUGHTY.</i></li>
     <li><b>Calm herding pays.</b> A settled flock, soft feet (little sprinting, plenty of stalking and the eye) and few barks earn up to 500 points a field, as much as racing the clock.</li>
     <li><b>Low fences:</b> the sheep have to go round, but a dog just hops over. Handy for getting behind a flock.</li>
     <li><b>The goat</b> wanders, bleats and scatters sheep. It only gives way to a dog giving it the eye. Pen it for a bonus.</li>
     <li><b>Versus:</b> blue sheep go in the blue pen, orange in the orange pen. Pen yours, or herd the goat over to their side and let it bleat.</li>
-    <li><b>Keys:</b> WASD or arrows move, Shift sprints, Space crouches, E barks, M mutes, Esc for this menu.</li>
-  </ol></div>`;
+    <li><b>Keys:</b> WASD or arrows move, Shift sprints, Space sneaks, E barks, M mutes, Esc for this menu.</li>
+  </ol><button class="chip" data-act="coach">Show me the tips again as I play</button></div>`;
 }
 

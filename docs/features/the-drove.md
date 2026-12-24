@@ -43,8 +43,9 @@ most popular one.
 ## Unlocks (kept)
 
 - Bones earned by distance, strays found and named sheep brought home.
-- Spent on looks only: bandanas, hats, tags, coats of flowers, bark sounds, trails. Never on power, so a
-  new friend is never behind.
+- Spent on looks only: bandanas, hats, tags, coats of flowers, bark sounds, trails. The one thing that
+  makes a dog stronger is stamina, and that comes from sprinting (already built, `fitness.ts`), never
+  from bones.
 - Everything that's free now stays free.
 - Kept on your own device first. Following you between devices needs an account; not in the first build.
 
