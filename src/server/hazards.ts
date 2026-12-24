@@ -9,7 +9,7 @@ import type { Dog, Room, Sheep } from './state';
 
 export interface Push { ax: number; az: number; push: number }
 
-export function hazardForces(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: number): Push {
+export function hazardForces(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: number, nervy = 1): Push {
   const out: Push = { ax: 0, az: 0, push: 0 };
   const away = (dx: number, dz: number, d: number, k: number, p: number) => {
     out.ax += (dx / d) * k;
@@ -68,7 +68,7 @@ export function hazardForces(room: Room, s: Sheep, dogs: Dog[], penned: boolean,
   }
 
   // Now and then a sheep takes fright at nothing at all and bolts (not near a dog lying down).
-  const spookEvery = SHEEP.spookEvery / (room.weather.kind === 'clear' ? 1 : WEATHER.rainSpook);
+  const spookEvery = SHEEP.spookEvery / (room.weather.kind === 'clear' ? 1 : WEATHER.rainSpook) / nervy;
   if (!penned && room.phase === 'playing' && room.rng.next() < dt / spookEvery && !dogs.some((d) => isDown(d) && Math.hypot(d.x - s.x, d.z - s.z) < DOG.calmRadius)) {
     const a = room.rng.range(0, Math.PI * 2);
     s.vx += Math.cos(a) * SHEEP.spookKick;

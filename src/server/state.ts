@@ -5,6 +5,7 @@ import type { CalmStats } from './calm';
 import type { CourseId, FieldDef, Pen } from '../shared/field';
 import type { FieldScore, LeaderRow, Look, Mode, Phase, Posture, PrivateEvent } from '../shared/protocol';
 import type { Rng } from '../shared/rng';
+import type { Tractor } from './tractor';
 
 export interface BotBrain {
   /** Which side of the flock this bot covers (-1 left, 0 behind, 1 right). */
@@ -81,6 +82,18 @@ export interface Sheep {
   lost: boolean;
   /** Seconds spent up against a wall (the outer fence, a pen's outside, a low fence) while left alone. */
   wallT?: number;
+  /** Named sheep (cast.ts): what she's up to and for how long, when she next sneaks off and where to,
+   * how often her habit has shown, and her place in the order home. */
+  mood?: number;
+  quirkT?: number;
+  planT?: number;
+  gx?: number;
+  gz?: number;
+  deeds?: number;
+  /** Pudding: seconds into this patch, and the patch she's had enough of. */
+  fed?: number;
+  full?: number;
+  order?: number;
 }
 
 export interface Goat {
@@ -143,6 +156,8 @@ export interface Room {
   calm: [CalmStats, CalmStats];
   /** Barks and bleats this tick, for the flock to react to. */
   noises: { kind: 'bark' | 'bleat' | 'thunder'; x: number; z: number; by: string | null; power?: number }[];
+  /** The Long Drive's tractor, if this field has one. */
+  tractor: Tractor | null;
   rng: Rng;
   emit(dogId: string, ev: PrivateEvent): void;
 }

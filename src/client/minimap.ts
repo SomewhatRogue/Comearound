@@ -5,6 +5,7 @@
  */
 import { gateOf, penWalls, type FieldDef } from '../shared/field';
 import type { PublicView } from '../shared/protocol';
+import { edgeSegs } from '../shared/valley';
 import { TEAM_COLORS } from './scene';
 
 export class Minimap {
@@ -21,8 +22,11 @@ export class Minimap {
     if (!show || now - this.at < 120) return;
     this.at = now;
     // Smaller on a short screen (a phone held sideways) so it doesn't take a third of the height.
-    const W = innerHeight < 500 && innerWidth > innerHeight ? 104 : 150;
-    const scale = W / f.w;
+    const W0 = innerHeight < 500 && innerWidth > innerHeight ? 104 : 150;
+    // The valley is long and thin: fit its height instead.
+    const tall = Math.min(innerWidth < 560 ? 168 : 230, innerHeight * 0.3);
+    const scale = f.drive ? tall / f.d : W0 / f.w;
+    const W = f.drive ? Math.round(f.w * scale) : W0;
     const H = Math.round(f.d * scale);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     if (this.canvas.width !== W * dpr || this.canvas.height !== H * dpr) {
@@ -36,6 +40,26 @@ export class Minimap {
     const Z = (z: number) => (z + f.d / 2) * scale;
     c.fillStyle = '#8fb565';
     c.fillRect(0, 0, W, H);
+    if (f.drive) {
+      // The way through, lighter than the hillsides.
+      c.fillStyle = '#6f9450';
+      c.fillRect(0, 0, W, H);
+      const n = f.drive.left.length;
+      c.fillStyle = '#b4cf83';
+      c.beginPath();
+      f.drive.left.forEach(([z, x], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z))));
+      for (const [z, x] of [...f.drive.right].reverse()) c.lineTo(X(x), Z(z));
+      c.fill();
+      c.strokeStyle = '#8d8570';
+      c.lineWidth = 1;
+      edgeSegs(f.drive).slice(0, n * 2).forEach((q) => { c.beginPath(); c.moveTo(X(q.ax), Z(q.az)); c.lineTo(X(q.bx), Z(q.bz)); c.stroke(); });
+      c.fillStyle = '#b9b2a2';
+      c.fillRect(0, Z(f.drive.road.z) - 1, W, 2.4);
+      if (pub.tractor) {
+        c.fillStyle = '#c8372d';
+        c.fillRect(X(pub.tractor.x) - 2, Z(f.drive.road.z) - 1.8, 4, 4);
+      }
+    }
     // Water and mud.
     c.lineCap = 'round';
     for (const s of f.streams ?? []) {

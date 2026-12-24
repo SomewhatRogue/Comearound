@@ -9,7 +9,10 @@
  */
 import { distToSeg, gateOf, inMud, inPen, outOfField, type FieldDef } from '../shared/field';
 import { DOG, GOAT, HAZARD, SHEEP, WEATHER } from '../shared/tuning';
+import { leftAt, nextWay, rightAt } from '../shared/valley';
+import { habit, insideDrive } from './cast';
 import { hazardForces } from './hazards';
+import { tractorPush } from './tractor';
 import { isDown } from './dogs';
 import { inLineup } from './lobby';
 import { clampLen, collide, separate } from './physics';
@@ -44,6 +47,7 @@ export function tickFlock(room: Room, dt: number): void {
   for (const s of flock) {
     if (s.lost) continue;
     const penned = pennedNow[flock.indexOf(s)];
+    const hb = habit(room, s, dogs, penned, dt);
     const calm = penned ? SHEEP.pennedCalm : 1;
     let ax = 0;
     let az = 0;
@@ -70,9 +74,9 @@ export function tickFlock(room: Room, dt: number): void {
     }
     if (n) {
       // Frightened sheep bunch up tighter.
-      const pull = 0.6 + 1.4 * s.fear;
-      ax += (cx / n - s.x) * pull + (vx / n - s.vx) * 0.5;
-      az += (cz / n - s.z) * pull + (vz / n - s.vz) * 0.5;
+      const pull = (0.6 + 1.4 * s.fear) * hb.company;
+      ax += (cx / n - s.x) * pull + (vx / n - s.vx) * 0.5 * hb.company;
+      az += (cz / n - s.z) * pull + (vz / n - s.vz) * 0.5 * hb.company;
     } else if (!penned) {
       // A sheep on its own wants to be back with the others. If the others are all penned, it
       // heads for the way in (it still runs from dogs, so it can be steered).
@@ -84,9 +88,12 @@ export function tickFlock(room: Room, dt: number): void {
           nearD = Math.hypot(near.x - s.x, near.z - s.z) || 1;
         }
       }
+      // Left a long way behind on the drive: come on up the lane, rather than straight at a wall.
+      const up = room.field.drive && near && nearD > 10 && near.z < s.z - 6 ? nextWay(room.field.drive, s.z) : null;
+      if (up) [near, nearD] = [up, Math.hypot(up.x - s.x, up.z - s.z) || 1];
       if (near && nearD > 1) {
-        ax += ((near.x - s.x) / nearD) * SHEEP.lonely;
-        az += ((near.z - s.z) / nearD) * SHEEP.lonely;
+        ax += ((near.x - s.x) / nearD) * SHEEP.lonely * hb.company;
+        az += ((near.z - s.z) / nearD) * SHEEP.lonely * hb.company;
       }
     }
 
@@ -115,7 +122,7 @@ export function tickFlock(room: Room, dt: number): void {
       const dist = Math.hypot(dx, dz) || 1e-3;
       const down = isDown(d);
       if (down && dist < DOG.calmRadius) s.fear = Math.max(0, s.fear - 0.6 * dt);
-      const flight = (down ? SHEEP.flight.down : SHEEP.flight[d.posture]) * calm;
+      const flight = (down ? SHEEP.flight.down : SHEEP.flight[d.posture]) * calm * (d.posture === 'sprint' ? Math.max(hb.flight, 0.6) : hb.flight);
       if (dist < flight) {
         const k = 1 - dist / flight;
         const strength = d.posture === 'sprint' ? 9 : d.posture === 'crouch' ? 4 : 6.5;
@@ -125,7 +132,7 @@ export function tickFlock(room: Room, dt: number): void {
         if (d.posture !== 'crouch') s.fear = Math.min(1, s.fear + k * (d.posture === 'sprint' ? 1.6 : 0.7) * dt);
       }
       // The eye: crouched and facing them, a dog moves sheep without scaring them.
-      if (d.posture === 'crouch' && dist < DOG.eyeRange) {
+      if (d.posture === 'crouch' && hb.flight > 0 && dist < DOG.eyeRange) {
         const fx = Math.sin(d.rot);
         const fz = Math.cos(d.rot);
         const cos = (fx * -dx + fz * -dz) / dist;
@@ -139,10 +146,17 @@ export function tickFlock(room: Room, dt: number): void {
     }
 
     // Goats, brambles, the wind, frights (hazards.ts).
-    const hf = hazardForces(room, s, dogs, penned, dt);
+    const hf = hazardForces(room, s, dogs, penned, dt, hb.spook);
     ax += hf.ax;
     az += hf.az;
     push = Math.max(push, hf.push);
+    // Her own ideas (named sheep, cast.ts), and the tractor.
+    ax += hb.ax;
+    az += hb.az;
+    if (hb.ax || hb.az) push = Math.max(push, 0.12);
+    const tr = tractorPush(room, s);
+    az += tr.az;
+    push = Math.max(push, tr.push);
 
     // Barks and bleats: a kick away and a fright.
     for (const nz of room.noises) {
@@ -162,9 +176,10 @@ export function tickFlock(room: Room, dt: number): void {
       }
       const r = nz.kind === 'bark' ? SHEEP.barkRadius : GOAT.bleatRadius;
       if (d > r) continue;
-      const kick = (nz.kind === 'bark' ? SHEEP.barkKick : GOAT.bleatKick) * (1 - d / r) * Math.min(1, calm * (nz.power ?? 1));
+      const kick = (nz.kind === 'bark' ? SHEEP.barkKick : GOAT.bleatKick) * (1 - d / r) * Math.min(1, calm * (nz.power ?? 1)) * (nz.kind === 'bark' ? hb.kick : 1);
       s.vx += (dx / d) * kick;
       s.vz += (dz / d) * kick;
+      if (nz.kind === 'bark' && !hb.kick) continue;
       s.startle = Math.max(s.startle, 1 - d / r);
       s.fear = Math.min(1, s.fear + (nz.kind === 'bark' ? 0.8 : 1) * (1 - d / r) * Math.min(1, calm * (nz.power ?? 1)));
     }
@@ -177,6 +192,7 @@ export function tickFlock(room: Room, dt: number): void {
       [s.wx, s.wz] = pen ? [pen.x + room.rng.range(-pen.w / 3, pen.w / 3), pen.z + room.rng.range(-pen.d / 3, pen.d / 3)] : [s.x + room.rng.range(-2.5, 2.5), s.z + room.rng.range(-2.5, 2.5)];
       // Grass by the outer fence is no better than anywhere: graze a little way in from it.
       if (!pen) [s.wx, s.wz] = [clampIn(s.wx, room.field.w / 2 - 2.2), clampIn(s.wz, room.field.d / 2 - 2.2)];
+      if (!pen) [s.wx, s.wz] = insideDrive(room, s.wx, s.wz, s);
     }
 
     // Off the walls: a sheep left up against a hard edge for a couple of seconds eases back out
@@ -205,7 +221,7 @@ export function tickFlock(room: Room, dt: number): void {
     // Integrate: scared sheep run, calm sheep amble.
     s.vx = (s.vx + ax * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
     s.vz = (s.vz + az * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
-    const max = (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
+    const max = hb.planted ? 0.05 : hb.speed * (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
     [s.vx, s.vz] = clampLen(s.vx, s.vz, max);
     s.x += s.vx * dt;
     s.z += s.vz * dt;
@@ -247,6 +263,11 @@ function nearestWall(f: FieldDef, x: number, z: number): { d: number; nx: number
     { d: f.w / 2 - x, nx: -1, nz: 0 }, { d: f.w / 2 + x, nx: 1, nz: 0 },
     { d: f.d / 2 - z, nx: 0, nz: -1 }, { d: f.d / 2 + z, nx: 0, nz: 1 },
   ];
+  // The valley's walls stand in for the outer fence.
+  if (f.drive) {
+    const [l, r] = [x - leftAt(f.drive, z), rightAt(f.drive, z) - x];
+    edges.push({ d: l, nx: 1, nz: 0 }, { d: r, nx: -1, nz: 0 });
+  }
   let best = edges.reduce((a, b) => (b.d < a.d ? b : a));
   // The outside of a pen.
   for (const p of f.pens) {

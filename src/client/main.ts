@@ -25,6 +25,12 @@ import { WeatherView } from './weatherview';
 import { Music } from './music';
 import { Minimap } from './minimap';
 import { IntroTour } from './intro';
+import { DriveCamera } from './valley/camera';
+import { titleWalk } from './valley/title';
+import { DriveHud } from './valley/hud';
+import { groundAt } from './valley/ground';
+import { MOOD, VALLEY, trackAt } from '../shared/valley';
+import { INTRO_SEC } from '../server/round';
 import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
@@ -90,7 +96,9 @@ if (params.get('breed') && (BREEDS as readonly string[]).includes(params.get('br
 
 const lowfx = params.has('lowfx');
 const stage = makeStage(document.getElementById('game')!, lowfx, isTouch);
-const fieldView = new FieldView(stage, lowfx);
+const fieldView = new FieldView(stage, lowfx, isTouch);
+const driveCam = new DriveCamera();
+const driveHud = new DriveHud();
 const entities = new Entities(stage);
 entities.sizeOf = breedScale;
 entities.pitchOf = barkPitch;
@@ -105,6 +113,8 @@ const net = new SwitchNet(local ?? new Net(room, token, () => look));
 // The shareable page: friends who have it open can join each other's games over the viewer's live room.
 const party = solo && local ? new Party(local, net, () => look, token) : online && local ? new Online(room, token, local, net, () => look) : null;
 const panels = new Panels((m) => net.send(m), look, (l) => { look = l; store.set('tac-dog', JSON.stringify(l)); }, room, solo, party);
+// The Long Drive's preview opens on its own title screen (not when you followed a friend's link).
+panels.titled = (import.meta.env.VITE_DRIVE === '1' || params.has('drive')) && !params.get('room');
 if (party) {
   party.onChange = () => panels.refresh();
   void party.start();
@@ -179,6 +189,15 @@ fieldView.agilityEvents.onFinish = (sec, best, at) => {
   hud.floatText(`${sec.toFixed(1)} s!`, at, stage.camera, 'agility');
   hud.toast(best === null ? `Clear round! ${sec.toFixed(1)} s. Run it again to beat it.` : sec < best ? `New best round! ${sec.toFixed(1)} s (was ${best.toFixed(1)})` : `Clear round! ${sec.toFixed(1)} s (best ${best.toFixed(1)})`);
 };
+entities.onSheepSay = (id, mood, at) => {
+  const d = Math.hypot(at.x - predicted.x, at.z - predicted.z);
+  if (d > 26) return;
+  if (mood === MOOD.bolting) sfx.baa(1, 1.5);
+  if (mood === MOOD.planted) sfx.baa(0.9, 0.7);
+  if (mood === MOOD.following) sfx.baa(0.6, 1.9);
+  if (mood === MOOD.sneaking) sfx.baa(0.4, 1.1);
+  void id;
+};
 entities.onBleat = (at) => sounds.bleat(Math.hypot(at.x - predicted.x, at.z - predicted.z));
 
 const predicted = { x: 0, z: 0, rot: 0 };
@@ -241,6 +260,42 @@ function self() {
   return net.pub?.dogs.find((d) => d.id === net.me?.you);
 }
 
+/** The title screen: the valley with nobody in it yet, the camera gliding over. */
+function titleFrame(pub: PublicView, now: number, dt: number): void {
+  fieldView.show(VALLEY, 'trials');
+  const walk = titleWalk(pub, net.me!.you, now / 1000);
+  if (!noLoop) driveCam.title(stage, (x, z) => groundAt(VALLEY, x, z), trackAt(VALLEY.drive!, walk.z), walk.z, now / 1000);
+  stage.renderer.domElement.style.opacity = String(walk.fade);
+  entities.sync(walk.pub, net.me!.you, null, dt, now / 1000);
+  entities.tidyTags();
+  const c = stage.camera.position;
+  weather.update(pub, c, dt);
+  fieldView.valley!.update(stage, pub, null, { x: c.x, z: c.z - 12 }, w.__day as number ?? 0.3, now / 1000, dt, entities.feet());
+  if (net.me) panels.render(pub, net.me);
+}
+/** When the drive's flyover began, and whether you're looking back for stragglers. */
+let introAt = 0;
+let introPhase = '';
+/** The Long Drive: its camera, light, grass and pointers. */
+function driveFrame(pub: PublicView, focus: { x: number; z: number }, now: number, dt: number): void {
+  const v = fieldView.valley!;
+  if (pub.phase === 'intro' && introPhase !== 'intro') introAt = now;
+  if (introPhase !== pub.phase && pub.phase === 'intro') driveCam.reset();
+  introPhase = pub.phase;
+  const fly = pub.phase === 'intro' ? Math.min(1, (now - introAt) / 1000 / (INTRO_SEC - 0.6)) : 1;
+  // Running back toward the camera, or most of the flock nearby is behind you: look down.
+  const near = pub.sheep.filter((s) => !s.penned && !s.lost && Math.hypot(s.x - focus.x, s.z - focus.z) < 24);
+  const behind = near.filter((s) => s.z > focus.z + 2).length;
+  const back = pub.phase !== 'playing' ? 0 : input.dz > 0.35 ? 1 : near.length && behind > near.length * 0.5 ? 0.6 : 0;
+  if (!noLoop) driveCam.update(stage, focus.x, groundAt(VALLEY, focus.x, focus.z), focus.z, back, fly, dt);
+  const day = pub.phase === 'intro' ? 0.06 : 0.06 + 0.92 * (1 - (pub.phase === 'playing' ? pub.timeLeft : lastLeft) / VALLEY.timeLimit);
+  if (pub.phase === 'playing') lastLeft = pub.timeLeft;
+  v.update(stage, pub, predicted, focus, w.__day as number ?? day, now / 1000, dt, entities.feet());
+  entities.tidyTags();
+  v.ripples(dt, pub.dogs.map((d) => [d.id, entities.pos.get(d.id) ?? d] as [string, { x: number; z: number }]), focus);
+}
+let lastLeft = VALLEY.timeLimit;
+
 function frame(now: number) {
   if (now - last < minFrameMs) return void requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -250,7 +305,9 @@ function frame(now: number) {
   input.blocked = !!document.querySelector('#modal:not(.hidden):not(.glance)') || document.activeElement?.tagName === 'INPUT';
   sendInput();
   if (local && net.inner === local) local.pump();
-  if (pub && me && net.me) {
+  if (pub && me && net.me && panels.titled && pub.phase === 'lobby') titleFrame(pub, now, dt);
+  else if (pub && me && net.me) {
+    if (stage.renderer.domElement.style.opacity) stage.renderer.domElement.style.opacity = '';
     const field = fieldById(pub.fieldId);
     fieldView.show(field, pub.mode);
     fieldView.update(now / 1000, dt, pub, me.spectator ? null : predicted);
@@ -287,14 +344,18 @@ function frame(now: number) {
     // Spectators watch the flock; everyone else follows their dog. Standing still in the lobby
     // brings the camera in close, to admire your dog.
     // A new field opens with a tour: the pen, the sheep, then your dog.
-    const touring = tour.focus(pub, field, predicted, now);
+    const drive = !!field.drive;
+    const touring = drive ? null : tour.focus(pub, field, predicted, now);
     const focus = touring ?? (me.spectator ? centroid(pub.sheep) ?? predicted : predicted);
     // While you dress your dog (the lobby panel open) the camera comes in close on it.
     const dressing = pub.phase === 'lobby' && panels.sheet === 'dog';
     const close = pub.phase === 'lobby' && (dressing || idleFor > 1.2);
-    if (!noLoop) followCamera(stage, focus.x, focus.z, dt, close, !!touring, dressing && !touring ? breedScale(look.breed) : 0);
+    if (!noLoop && !drive) followCamera(stage, focus.x, focus.z, dt, close, !!touring, dressing && !touring ? breedScale(look.breed) : 0);
     frameBesidePanel(dressing, dt);
     weather.update(pub, focus, dt);
+    if (drive) driveFrame(pub, focus, now, dt);
+    driveHud.update(pub, drive ? field : null, (id) => entities.sheepPos.get(id), stage.camera, now);
+    hud.place = driveHud.place;
     fieldView.ripples(dt, pub.dogs.map((d) => [d.id, entities.pos.get(d.id) ?? d] as [string, { x: number; z: number }]), weather.wet, focus);
     music.setRain(pub.phase !== 'lobby' && pub.weather.kind !== 'clear');
     minimap.draw(pub, field, me.id, now);
@@ -310,7 +371,11 @@ function frame(now: number) {
   }
   stage.renderer.domElement.dataset.ready = pub ? '1' : '0';
   frames++;
-  if (now - fpsAt > 1000) [fps, frames, fpsAt] = [frames, 0, now];
+  if (now - fpsAt > 1000) {
+    // Not while hidden, or just back: those seconds say nothing about the device.
+    if (now - fpsAt < 1300 && !w.__steady) fieldView.valley?.ease(frames, stage);
+    [fps, frames, fpsAt] = [frames, 0, now];
+  }
   if (!diag.hidden && now - diagAt > 250 && pub && me) {
     diagAt = now;
     const srv = local && net.inner === local ? [...local.room.dogs.values()].find((d) => d.id === me.id) : null;

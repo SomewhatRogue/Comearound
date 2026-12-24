@@ -17,6 +17,7 @@ import { lowFences } from './lowfence';
 import { AgilityCourse, type AgilityEvents } from './agility';
 import { Wildlife } from './wildlife';
 import { animateProps, windmillMesh } from './props';
+import { ValleyView } from './valley/view';
 
 export const TEAM_COLORS = ['#3d7dd8', '#e8762c'] as const;
 export const TEAM_NAMES = ['Blue', 'Orange'] as const;
@@ -100,13 +101,21 @@ export class FieldView {
   agility: AgilityCourse | null = null;
   agilityEvents: AgilityEvents = { onStep: () => {}, onWrong: () => {}, onFinish: () => {} };
   id = '';
+  /** The Long Drive's valley: built the first time it's shown, then kept. */
+  valley: ValleyView | null = null;
 
-  constructor(private stage: Stage, private lowfx: boolean) {}
+  constructor(private stage: Stage, private lowfx: boolean, private phone = false) {}
+
+  /** On the Long Drive right now? */
+  get driving(): boolean {
+    return !!this.valley?.group.visible;
+  }
 
   show(f: FieldDef, mode: 'trials' | 'versus'): void {
     const id = `${f.id}|${mode}`;
     if (id === this.id) return;
     this.id = id;
+    if (this.valley) this.valley.group.visible = !!f.drive;
     if (this.group) {
       this.stage.scene.remove(this.group);
       this.group.traverse((o) => {
@@ -114,6 +123,23 @@ export class FieldView {
         if (o instanceof CSS2DObject) o.element.remove();
       });
     }
+    if (f.drive) {
+      this.group = this.scenery = this.wildlife = this.water = this.agility = null;
+      if (!this.valley) {
+        this.valley = new ValleyView(f, this.lowfx ? 'low' : this.phone ? 'phone' : 'high');
+        this.stage.scene.add(this.valley.group);
+      }
+      return;
+    }
+    // Back in the fields: their own light, colours and lens (the weather sets the brightness).
+    this.stage.hemi.color.set('#fff1d2');
+    this.stage.hemi.groundColor.set('#557a3c');
+    this.stage.sun.color.set('#ffe6bf');
+    this.stage.sun.position.set(-14, 26, 10);
+    this.stage.sun.target.position.set(0, 0, 0);
+    this.stage.camera.fov = 34;
+    this.stage.camera.far = 200;
+    this.stage.camera.updateProjectionMatrix();
     this.group = buildField(f, this.lowfx);
     this.scenery = new Scenery(f, this.lowfx);
     this.group.add(this.scenery.group);

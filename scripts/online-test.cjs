@@ -336,7 +336,7 @@ const FREEZE = () => {
       await h.click('[data-act="start"]');
       // The host's own game starts at once (it runs the room): if not, the click went astray.
       await h.waitForFunction(() => window.__GAME_STATE__.pub.phase !== 'lobby', null, { timeout: 5000 }).catch(() => { throw new Error('V: the host pressed Start but its own game did not start'); });
-      await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing' && window.__GAME_STATE__.pub.mode === 'versus', null, { timeout: 30000 });
+      await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing' && window.__GAME_STATE__.pub.mode === 'versus', null, { timeout: 30000 }).catch(async () => { const at = (p) => p.evaluate(() => { const g = window.__GAME_STATE__; return `${window.__party.state} ${g.pub.phase} ${g.pub.mode} ${g.pub.fieldId} ${Math.round(g.pub.timeLeft)}s dogs ${g.pub.dogs.length}`; }); throw new Error(`V: friend not in the match. host: ${await at(h)} | friend: ${await at(f)}`); });
       const v = { states: [], toasts: [] };
       await f.evaluate(() => { window.__toasts = []; new MutationObserver(() => document.querySelectorAll('.toast').forEach((t) => window.__toasts.includes(t.textContent) || window.__toasts.push(t.textContent))).observe(document.body, { childList: true, subtree: true }); });
       for (let i = 0; i < 12; i++) {

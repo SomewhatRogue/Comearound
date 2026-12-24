@@ -12,6 +12,7 @@ import { TEAM_NAMES } from './scene';
 export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
 import { sfx } from './sfx';
 import { bark } from './sounds';
+import { castList, rollHtml, titleHtml } from './valley/hud';
 /** Whether sound and music are on, for the menu (main.ts fills these in). */
 export const audioState = { sound: () => true, music: () => true };
 
@@ -28,10 +29,12 @@ export class Panels {
   private keys = { lobby: '', modal: '', bar: '' };
   /** The Play sheet: its section, and the course the host has picked. */
   private tab: PlayTab = 'trials';
-  private course: CourseId = 'gentle';
+  private course: CourseId = 'drive';
+  /** The Long Drive's title screen, over the valley (the preview build opens on it). */
+  titled = false;
   /** Bot dogs fill the empty spots (the host's choice, remembered in this browser). */
   private bots = store.get('tac-bots') !== '0';
-  private bests: Record<CourseId, number> = { gentle: Number(store.get('tac-best-trials') ?? 0) || 0, tricky: Number(store.get('tac-best-tricky') ?? 0) || 0, wild: Number(store.get('tac-best-wild') ?? 0) || 0, challenge: Number(store.get('tac-best-challenge') ?? 0) || 0, highland: Number(store.get('tac-best-highland') ?? 0) || 0 };
+  private bests: Record<CourseId, number> = { drive: Number(store.get('tac-best-drive') ?? 0) || 0, gentle: Number(store.get('tac-best-trials') ?? 0) || 0, tricky: Number(store.get('tac-best-tricky') ?? 0) || 0, wild: Number(store.get('tac-best-wild') ?? 0) || 0, challenge: Number(store.get('tac-best-challenge') ?? 0) || 0, highland: Number(store.get('tac-best-highland') ?? 0) || 0 };
   private best = 0;
   private newBest = false;
   private savedRun = '';
@@ -95,7 +98,16 @@ export class Panels {
       this.send({ t: 'noBots' });
       this.menuOpen = false;
     }
-    if (act === 'start') this.startPick(v === 'versus' ? 'versus' : this.course);
+    if (act === 'drive') {
+      this.titled = false;
+      this.startPick('drive');
+    }
+    if (act === 'untitle') {
+      this.titled = false;
+      this.open((v || null) as Sheet | null);
+    }
+    // What's picked, not what the button said when it was drawn: a quick tap can beat the redraw.
+    if (act === 'start') this.startPick(this.tab === 'versus' ? 'versus' : this.course);
     if (act === 'again') this.startPick(v as CourseId | 'versus');
     if (act === 'copy') void navigator.clipboard?.writeText(location.href).catch(() => {});
     if (act === 'close') this.menuOpen = false;
@@ -128,7 +140,14 @@ export class Panels {
 
   render(pub: PublicView, me: PrivateView): void {
     const lobby = document.getElementById('lobby')!;
-    const inHub = pub.phase === 'lobby';
+    if (pub.phase !== 'lobby') this.titled = false;
+    const title = document.getElementById('title')!;
+    if (title.hidden === this.titled) {
+      title.hidden = !this.titled;
+      title.innerHTML = this.titled ? titleHtml(!!this.party) : '';
+      document.body.classList.toggle('titled', this.titled);
+    }
+    const inHub = pub.phase === 'lobby' && !this.titled;
     const sheet = inHub ? this.sheet : null;
     const lk = sheet ? JSON.stringify([sheet, this.look, pub.dogs.map((d) => [d.look, d.connected, d.bot]), pub.hostId === me.you, this.tab, this.course, this.bots, this.party?.key()]) : 'off';
     if (lk !== this.keys.lobby) {
@@ -193,7 +212,7 @@ export class Panels {
   private resultsHtml(pub: PublicView, me: PrivateView): string {
     const host = pub.hostId === me.you;
     const again = host
-      ? `${this.canBots ? botsPick(pub, pub.mode, this.bots) : ''}<div class="row"><button class="big" data-act="again" data-v="${pub.mode}">Play again</button><button class="big alt" data-act="lobby">Back to the lobby</button></div>`
+      ? `${this.canBots ? botsPick(pub, pub.mode, this.bots) : ''}<div class="row"><button class="big" data-act="again" data-v="${pub.mode === 'versus' ? 'versus' : pub.course}">Play again</button><button class="big alt" data-act="lobby">Back to the lobby</button></div>`
       : '<p class="quiet">The host picks what happens next.</p>';
     if (pub.mode === 'versus') {
       const [a, b] = [runTotal(pub.fieldScores, 0), runTotal(pub.fieldScores, 1)];
@@ -207,6 +226,14 @@ export class Panels {
         <tr class="total"><td>Total</td><td class="t0">${a}</td><td class="t1">${b}</td></tr><tr><td class="quiet">Fields won</td><td class="t0">${wins[0]}</td><td class="t1">${wins[1]}</td></tr></tbody></table>${again}</div>`;
     }
     const run = runTotal(pub.fieldScores, null);
+    const drive = pub.fieldScores[0]?.[0]?.roll;
+    if (drive) {
+      const s = pub.fieldScores[0][0];
+      const all = s.penned === s.total;
+      return `<div class="sheet results"><h4>The Long Drive</h4><h2>${all ? 'All home before dark' : `${s.penned} of ${s.total} home`}</h2>
+        <p class="score-line"><b>${run}</b> points${this.newBest ? ' <span class="banner">New best!</span>' : ` <span class="quiet">best ${this.best}</span>`}</p>
+        <h3>The roll call</h3>${rollHtml(drive)}${again}</div>`;
+    }
     // The Clean column only on courses with mud in them.
     const muddy = COURSES[pub.course].fields.some((f) => f.mud?.length);
     const rows = pub.fieldScores.map((f, i) => {
@@ -230,7 +257,7 @@ function fieldCard(pub: PublicView, me: PrivateView): string {
   const f = pub.fieldScores[pub.fieldScores.length - 1];
   if (!f) return '';
   const field = fieldById(pub.fieldId);
-  const next = pub.fieldIdx + 1 < pub.fieldCount ? `<p class="quiet">Next field in a moment...</p>` : '<p class="quiet">Final scores in a moment...</p>';
+  const next = field.drive ? '<p class="quiet">Now for the roll call...</p>' : pub.fieldIdx + 1 < pub.fieldCount ? `<p class="quiet">Next field in a moment...</p>` : '<p class="quiet">Final scores in a moment...</p>';
   const col = (s: FieldScore) => {
     const rows = [
       [`Sheep penned`, `${s.penned}/${s.total}`, s.penned * 100],
@@ -246,7 +273,7 @@ function fieldCard(pub: PublicView, me: PrivateView): string {
   };
   const mine = pub.dogs.find((d) => d.id === me.you)?.team ?? 0;
   const title = pub.mode === 'versus' ? (f[0].score === f[1].score ? 'Dead even!' : `${TEAM_NAMES[f[0].score > f[1].score ? 0 : 1]} takes the field${(f[0].score > f[1].score ? 0 : 1) === mine ? '!' : ''}`) : f[0].penned === f[0].total ? 'All in. Good dogs!' : `${f[0].penned} of ${f[0].total} in`;
-  return `<div class="sheet card-end"><h4>${esc(field.name)} &middot; field ${pub.fieldIdx + 1} of ${pub.fieldCount}</h4><h2>${title}</h2><div class="tallies">${f.map(col).join('')}</div>${next}</div>`;
+  return `<div class="sheet card-end"><h4>${esc(field.name)}${field.drive ? '' : ` &middot; field ${pub.fieldIdx + 1} of ${pub.fieldCount}`}</h4><h2>${title}</h2><div class="tallies">${f.map(col).join('')}</div>${next}</div>`;
 }
 
 function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
@@ -258,7 +285,7 @@ function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
     : '';
   const on = (k: 'sound' | 'music') => audioState[k]();
   const chip = (k: 'sound' | 'music', name: string) => `<button class="chip ${on(k) ? 'on' : ''}" data-act="toggle" data-v="${k}">${name}: ${on(k) ? 'on' : 'off'}</button>`;
-  return `<div class="sheet menu"><button class="x" data-act="close">Close</button><div class="audio-row">${chip('sound', 'Sound')}${chip('music', 'Music')}</div>${hostTools}<h2>How to herd</h2><ol>
+  return `<div class="sheet menu"><button class="x" data-act="close">Close</button><div class="audio-row">${chip('sound', 'Sound')}${chip('music', 'Music')}</div>${hostTools}${fieldById(pub.fieldId).drive ? `<h2>Who's who</h2>${castList()}` : ''}<h2>How to herd</h2><ol>
     <li><b>Get the sheep into the pen</b>, through the gate. They count once they're inside. Every sheep in (and held for a moment) ends the field early, and the time left is bonus points.</li>
     <li><b>Sheep move away from dogs.</b> Walking pushes them; sprinting (Shift, or on a phone drag past the ring) scatters them. Circle wide to get <b>behind</b> them (on the far side from the gate) before you push.</li>
     <li><b>Crouch</b> (<b>Space</b>, or <b>DOWN</b> on a phone) to stalk. Face the sheep and you give them <b>the eye</b> (the pale cone): they drift away calmly, without panicking.</li>

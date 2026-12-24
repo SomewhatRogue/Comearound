@@ -2,6 +2,29 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-23: The Long Drive, first stretch (Claude Opus 5.6)
+
+Kyle: take what we made as the MVP and see what's possible; yes to one long drive down a valley, and
+look into creative upgrades. Built on branch `long-drive`; comebye.online is untouched.
+- **A course, not a new game.** The valley is one `FieldDef` with a `drive` part, so everything online
+  still works (tested: host crash in the valley, a friend takes over). The other courses' bot results
+  are identical to main's, seed for seed.
+- **Named sheep behave differently, for real.** Reviews of Herdling said its animals' personality tags
+  changed nothing in play. Ours each have one habit you can use or fall foul of (`server/cast.ts`),
+  and the results are a roll call of what they did.
+- **Habits are moments, not a constant.** First tuning had Bolt panicking 25 times a run and Pudding
+  parking the whole flock in the turnips. Frights now have a long rest between them, and Pudding
+  gets full. Bots don't bark near Duchess.
+- **Bug found by a test:** the flock followed Duchess on to the bridge and stopped on top of it. They
+  now follow until they're clear of the far end.
+- **Low camera with a horizon** (you can see the spire from the farm), lifting to look down when you
+  turn back for stragglers. Leaves between the camera and your dog thin out.
+- **Phones:** sheep are baked to 7 pieces from 17 (every course gains), trees and walls are split into
+  bands so what's behind you isn't drawn, and a device under 38 fps for 3 s gets thinner grass, then
+  fewer pixels.
+- **Start uses what's picked**, not what the button said when it was drawn: tapping Versus then Start
+  very fast could start the trials.
+
 ## 2026-11-02: bot dogs, obviously optional (Claude Opus 5.5)
 
 Kyle: make it more obvious the bot dogs can be turned off, especially in multiplayer.

@@ -6,6 +6,7 @@
  * The levels themselves live in levels.ts.
  */
 import type { AgilityPiece } from './agility';
+import type { DriveDef } from './valley';
 
 export interface Box { x: number; z: number; w: number; d: number }
 export interface Pen extends Box {
@@ -72,6 +73,8 @@ export interface FieldDef {
   /** Where dogs start, per team (co-op uses team 0). */
   starts: { x: number; z: number; team: 0 | 1 }[];
   timeLimit: number;
+  /** A long drive: a winding corridor through a valley, rather than a fenced box (valley.ts). */
+  drive?: DriveDef;
 }
 
 /** The pen's interior (inset from the fence): penned means inside this. */

@@ -5,6 +5,7 @@
  * flat out when lying down. Breeds change proportions, ears, tail and fluff; coats change colours.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COATS, EYES, type Breed } from '../shared/looks';
 import type { Look } from '../shared/protocol';
 
@@ -334,7 +335,34 @@ const FACE = '#3b302b';
 
 /** A sheep: a cloud of wool, a dark face with ears out sideways, four stick legs. */
 /** A sheep. Black sheep (sorting fields) get dark wool. */
-export function sheepMesh(black = false): SheepRig {
+/**
+ * Bake a part's plain pieces into one coloured mesh (one draw instead of six). Anything hidden, see-through,
+ * or that moves by itself (a group) is left alone. With `key`, every sheep like this one shares the shape.
+ */
+const baked = new Map<string, THREE.BufferGeometry>();
+export function fuse(part: THREE.Group, key?: string): void {
+  const kids = part.children.filter((k): k is THREE.Mesh => k instanceof THREE.Mesh && k.visible && k.material instanceof THREE.MeshStandardMaterial && !k.material.transparent);
+  if (kids.length < 2) return;
+  let geo = key ? baked.get(key) : undefined;
+  if (!geo) {
+    geo = mergeGeometries(kids.map((k) => {
+      k.updateMatrix();
+      const g = (k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone()).applyMatrix4(k.matrix);
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+      const c = (k.material as THREE.MeshStandardMaterial).color;
+      const n = g.attributes.position.count;
+      const col = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+      return g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }));
+    if (key) baked.set(key, geo);
+  }
+  part.remove(...kids);
+  part.add(mesh(geo, mat('#ffffff', { vertexColors: true })));
+}
+
+/** `whole`: finished as it is, so bake it (named sheep add their own touches first). */
+export function sheepMesh(black = false, whole = true): SheepRig {
   const root = group('sheep');
   const body = group('body');
   body.position.y = 0.42;
@@ -370,6 +398,10 @@ export function sheepMesh(black = false): SheepRig {
     legs.push(leg);
   }
   root.add(blobShadow(0.45));
+  if (whole) {
+    fuse(body, `body${black}`);
+    fuse(head, `head${black}`);
+  }
   return { root, body, head, legs, mark };
 }
 

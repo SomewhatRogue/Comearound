@@ -28,6 +28,8 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
 - `node_modules/.bin/tsx scripts/bench.ts 6`: bots alone play all three trials on 6 seeds and
   print sheep penned per field (`8/8@61` = all in with 61 s left). Run it after any change to
   flock, goat, dog or bot behaviour. `scripts/trace.ts <field> <seed>` prints one run as text.
+- **The Long Drive** (v2, branch `long-drive`): read `docs/features/long-drive.md`. `scripts/drive-trace.ts 8`
+  is its bench, `scripts/drive-shots.cjs` its pictures.
 - `node scripts/coop-probe.cjs` (dev server up on 8787): two tabs play together over the stand-in
   live room (`?fakeroom`): join, move, bark, start a run, host leaves.
 - `npm run test:online`: online rooms in real browsers, several players each in their own

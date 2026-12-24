@@ -188,6 +188,14 @@ function tickGoat(room: Room, g: Goat, dt: number): void {
         const m = GOAT.mischief;
         g.plan = r < m.flock ? 'flock' : r < m.flock + m.charge ? 'charge' : r < m.flock + m.charge + m.gate ? 'gate' : r < m.flock + m.charge + m.gate + m.raid ? 'raid' : 'graze';
         if (g.plan === 'raid' && !raidTarget(room)) g.plan = 'flock';
+        // On the Long Drive it keeps to its own meadow, and waits for the flock to come to it.
+        const home = room.field.drive?.goat;
+        if (home) {
+          const t = flockTarget(room);
+          const near = !!t && Math.hypot(t.x - home.x, t.z - home.z) < home.r + 4;
+          if (!near) g.plan = 'graze';
+          else if (g.plan === 'gate' || g.plan === 'raid') g.plan = 'flock';
+        }
         g.planT = room.rng.range(...GOAT.planEvery);
         g.timer = 0;
         if (g.plan === 'charge') {
@@ -246,7 +254,8 @@ function tickGoat(room: Room, g: Goat, dt: number): void {
         }
       } else {
         setMood('wander');
-        wander(g.x, g.z, 5);
+        const home = room.field.drive?.goat;
+        wander(home?.x ?? g.x, home?.z ?? g.z, home ? 6 : 5);
       }
       // And it bleats now and then whatever it's doing.
       g.bleatIn -= dt;

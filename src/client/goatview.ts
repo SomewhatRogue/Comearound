@@ -22,7 +22,7 @@ const BUBBLE: Partial<Record<GoatPub['mood'], string>> = { bleat: 'MEHHH', comin
 
 export class GoatView {
   readonly rig: ReturnType<typeof goatMesh>;
-  private tag: CSS2DObject;
+  readonly tag: CSS2DObject;
   private bubble: CSS2DObject;
   private facing: number;
   private phase = 0;
@@ -70,7 +70,8 @@ export class GoatView {
     el.style.opacity = g.annoy > 0.05 || g.mood === 'coming' ? '1' : '0';
     const text = BUBBLE[g.mood] ?? '';
     this.bubble.element.textContent = text;
-    this.bubble.element.style.display = text ? '' : 'none';
+    // The label renderer sets display itself, so hide the object, not the element.
+    this.bubble.visible = !!text;
     const bleated = g.bleats > this.bleats;
     this.bleats = g.bleats;
     return bleated;

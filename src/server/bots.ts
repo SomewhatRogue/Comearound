@@ -8,6 +8,7 @@
  * In versus, one bot per team may go raiding: it trots through the other team's flock.
  */
 import { bridgeEnds, crossesWater, gateOf, inPen, pondSdf, type FieldDef, type Pen } from '../shared/field';
+import { castOf, inside, nextWay } from '../shared/valley';
 import { DOG, SHEEP } from '../shared/tuning';
 import { bark } from './dogs';
 import { isPenned } from './flock';
@@ -83,12 +84,23 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
     return;
   }
 
+  // The lamb can't be pushed, only led: go to her, then walk on ahead and she trots after.
+  if (room.field.drive && mineG.sheep.every((s) => castOf(s.id)?.habit === 'lamb')) {
+    const l = mineG.sheep[0];
+    const on = viaBridge(room.field, l, nextWay(room.field.drive, l.z) ?? { x: g.x + g.ox * 0.6, z: g.z + g.oz * 0.6 });
+    if (Math.hypot(l.x - d.x, l.z - d.z) > 3.2) steerTo(d, l.x, l.z);
+    else steerTo(d, on.x, on.z);
+    return;
+  }
+
   const { c, spread } = mineG;
   const i = mineG.dogs.indexOf(d);
   const n = mineG.dogs.length;
   const flank = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
   const myPen = room.field.sort ? penOf(mineG.sheep[0].team) : quotaPens(room, groups).get(mineG) ?? pen;
-  const target = viaBridge(room.field, c, approach(myPen, c));
+  // The Long Drive: along the valley a stretch at a time, then into the fold.
+  const next = room.field.drive ? nextWay(room.field.drive, c.z) : null;
+  const target = viaBridge(room.field, c, next ?? approach(myPen, c));
   const u = unit(target.x - c.x, target.z - c.z);
   const fan = flank * (spread * 0.9 + 1.2);
   const [px, pz] = behind(room.field, c, u, spread + 3, fan);
@@ -112,7 +124,7 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   // scatter goes the right way (and the goat is listening, and barks cost calm points).
   const lined = d.posture === 'crouch' && close < 1.2;
   if (lined && b.barkCd <= 0 && Math.hypot(myPen.x - c.x, myPen.z - c.z) > 10 && room.rng.next() < 0.08 * dt) {
-    bark(room, d);
+    if (!nearDuchess(room, d)) bark(room, d);
     b.barkCd = 10;
   }
 }
@@ -126,7 +138,7 @@ function raid(room: Room, d: Dog, team: 0 | 1 | null, dt: number): boolean {
   steerTo(d, c.x + Math.cos(a) * 2, c.z + Math.sin(a) * 2);
   d.wantSprint = d.stamina > 40;
   if (d.bot!.barkCd <= 0 && Math.hypot(c.x - d.x, c.z - d.z) < 4 && room.rng.next() < 0.5 * dt) {
-    bark(room, d);
+    if (!nearDuchess(room, d)) bark(room, d);
     d.bot!.barkCd = 6;
   }
   return true;
@@ -238,6 +250,7 @@ function behind(f: FieldDef, h: P, [ux, uz]: [number, number], back: number, fan
 /** Can a dog stand here: not in a pen, a pond or a tree. */
 function standable(f: FieldDef, x: number, z: number): boolean {
   const r = DOG.radius + 0.3;
+  if (f.drive && inside(f.drive, x, z) < r) return false;
   if (f.pens.some((p) => Math.abs(x - p.x) < p.w / 2 + r && Math.abs(z - p.z) < p.d / 2 + r)) return false;
   return pondSdf(f, x, z) >= r && !f.obstacles.some((o) => o.kind !== 'pond' && Math.hypot(x - o.x, z - o.z) < o.r + r);
 }
@@ -337,4 +350,9 @@ function unit(x: number, z: number): [number, number] {
 function sideOf(open: Sheep[], g: { x: number; z: number; ox: number; oz: number }): number {
   const s = open.reduce((n, o) => n + (o.x - g.x) * -g.oz + (o.z - g.z) * g.ox, 0);
   return s >= 0 ? -1 : 1;
+}
+
+/** Nobody who knows her barks near Duchess: she stops dead (cast.ts). */
+function nearDuchess(room: Room, d: Dog): boolean {
+  return !!room.field.drive && room.sheep.some((s) => castOf(s.id)?.habit === 'leader' && !isPenned(room.field, s) && Math.hypot(s.x - d.x, s.z - d.z) < 8.5);
 }

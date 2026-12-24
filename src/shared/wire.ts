@@ -30,6 +30,8 @@ export type WireView = {
   g: (number | string | null)[][];
   fs: number[][][];
   lb: (string[] | number | string)[][];
+  /** The Long Drive's tractor. */
+  tr?: number[];
 };
 
 export function encodeView(v: PublicView): WireView {
@@ -42,9 +44,10 @@ export function encodeView(v: PublicView): WireView {
       d.id, d.look.name, d.look.breed, d.look.coat, d.look.collar, d.look.eyes, d.team, q(d.x), q(d.z), a(d.rot), POSTURES.indexOf(d.posture),
       (d.down ? 1 : 0) | (d.frozen ? 2 : 0) | (d.cower ? 4 : 0) | (d.bot ? 8 : 0) | (d.connected ? 16 : 0) | (d.spectator ? 32 : 0) | (d.lineup ? 64 : 0), d.barks, d.pets, d.look.build ?? 0, d.look.voice ?? 9, Math.round(d.mud * 20),
     ]),
-    s: v.sheep.flatMap((s) => [s.id, q(s.x), q(s.z), a(s.rot), Math.round(s.fear * 20), (team(s.team) + 1) | (s.penned ? 4 : 0) | (s.lost ? 8 : 0)]),
+    s: v.sheep.flatMap((s) => [s.id, q(s.x), q(s.z), a(s.rot), Math.round(s.fear * 20), (team(s.team) + 1) | (s.penned ? 4 : 0) | (s.lost ? 8 : 0) | ((s.mood ?? 0) << 4)]),
     g: v.goats.map((g) => [g.id, q(g.x), q(g.z), a(g.rot), MOODS.indexOf(g.mood), a(g.annoy), g.target, g.bleats, g.penned ? 1 : 0]),
-    fs: v.fieldScores.map((f) => f.map((s) => [team(s.team), s.penned, s.total, s.timeBonus, s.calmBonus, s.goatBonus, s.lost, s.lostPenalty, s.score, s.cleanBonus])),
+    fs: v.fieldScores.map((f) => f.map((s) => [team(s.team), s.penned, s.total, s.timeBonus, s.calmBonus, s.goatBonus, s.lost, s.lostPenalty, s.score, s.cleanBonus, ...(s.roll ?? []).flatMap((r) => [r.id, r.order, r.count])])),
+    ...(v.tractor ? { tr: [q(v.tractor.x), v.tractor.dir, v.tractor.stopped ? 1 : 0, v.tractor.honks] } : {}),
     lb: v.leaderboard.slice(0, 5).map((r) => [r.names.map((n) => n.slice(0, 14)), r.score, MODES.indexOf(r.mode), r.course, r.when]),
   };
 }
@@ -53,7 +56,7 @@ export function decodeView(w: WireView): PublicView {
   const sheep: PublicView['sheep'] = [];
   for (let i = 0; i + 5 < w.s.length; i += 6) {
     const f = w.s[i + 5];
-    sheep.push({ id: w.s[i], x: uq(w.s[i + 1]), z: uq(w.s[i + 2]), rot: ua(w.s[i + 3]), fear: w.s[i + 4] / 20, team: unteam((f & 3) - 1), penned: !!(f & 4), lost: !!(f & 8) });
+    sheep.push({ id: w.s[i], x: uq(w.s[i + 1]), z: uq(w.s[i + 2]), rot: ua(w.s[i + 3]), fear: w.s[i + 4] / 20, team: unteam((f & 3) - 1), penned: !!(f & 4), lost: !!(f & 8), ...(f >> 4 ? { mood: f >> 4 } : {}) });
   }
   return {
     phase: PHASES[w.h[0]] ?? 'lobby',
@@ -82,7 +85,8 @@ export function decodeView(w: WireView): PublicView {
       id: g[0] as number, x: uq(g[1] as number), z: uq(g[2] as number), rot: ua(g[3] as number), mood: MOODS[g[4] as number] ?? 'wander',
       annoy: ua(g[5] as number), target: g[6] as string | null, bleats: g[7] as number, penned: !!g[8],
     })),
-    fieldScores: w.fs.map((f) => f.map((s): FieldScore => ({ team: unteam(s[0]), penned: s[1], total: s[2], timeBonus: s[3], calmBonus: s[4], goatBonus: s[5], lost: s[6], lostPenalty: s[7], score: s[8], cleanBonus: s[9] ?? 0 }))),
+    fieldScores: w.fs.map((f) => f.map((s): FieldScore => ({ team: unteam(s[0]), penned: s[1], total: s[2], timeBonus: s[3], calmBonus: s[4], goatBonus: s[5], lost: s[6], lostPenalty: s[7], score: s[8], cleanBonus: s[9] ?? 0, ...(s.length > 10 ? { roll: Array.from({ length: (s.length - 10) / 3 }, (_, i) => ({ id: s[10 + i * 3], order: s[11 + i * 3], count: s[12 + i * 3] })) } : {}) }))),
+    ...(w.tr ? { tractor: { x: uq(w.tr[0]), dir: w.tr[1] as 1 | -1, stopped: !!w.tr[2], honks: w.tr[3] } } : {}),
     leaderboard: w.lb.map((r): LeaderRow => ({ names: r[0] as string[], score: r[1] as number, mode: MODES[r[2] as number] ?? 'trials', course: r[3] as CourseId, when: r[4] as number })),
   };
 }

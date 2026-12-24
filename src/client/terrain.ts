@@ -5,11 +5,13 @@
  * water, mud, and anything else built on the level.
  */
 import { distToSeg, gateOf, pondSdf, waterSegments, type FieldDef } from '../shared/field';
+import { walkAt } from './valley/ground';
 
 const cache = new WeakMap<FieldDef, (x: number, z: number) => number>();
 
 /** Height of the ground at (x, z) on this field, in metres (0 to about 0.8). */
 export function heightAt(f: FieldDef, x: number, z: number): number {
+  if (f.drive) return walkAt(f, x, z);
   let h = cache.get(f);
   if (!h) cache.set(f, (h = build(f)));
   return h(x, z);

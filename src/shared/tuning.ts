@@ -127,6 +127,18 @@ export const WEATHER = {
   cowerSlow: 0.3,
 };
 
+/** The tractor on the Long Drive's farm road. */
+export const TRACTOR = {
+  speed: 5,
+  /** How far either side it goes before turning round, and how long it waits there. */
+  turn: 42,
+  rest: 9,
+  /** How far ahead it looks for sheep in the road; how often it honks while it waits. */
+  sees: 6.5,
+  honkEvery: 2.8,
+  scare: 7,
+};
+
 export const SCORE = {
   perSheep: 100,
   perSecondLeft: 4,

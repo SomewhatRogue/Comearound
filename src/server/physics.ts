@@ -2,6 +2,7 @@
  * Shared collision helpers: field fence, pen fences (with their gate gaps), obstacles.
  * Everything is a circle pushed out of walls and other circles. Cheap, stable, good enough.
  */
+import { edgeSegs, leftAt, rightAt } from '../shared/valley';
 import { gapFor, jumpableHalf, penWalls, pondSdf, waterSegments, type FieldDef, type Pen } from '../shared/field';
 
 type Wall = { ax: number; az: number; bx: number; bz: number };
@@ -102,6 +103,11 @@ export function collide(f: FieldDef, x: number, z: number, r: number, opts: Coll
   }
   for (const w of walls(f, !!opts.gateShut)) [x, z] = pushOff(w, 0, x, z, r, opts.from);
   for (const l of f.lowFences ?? []) if (!opts.hop || l.kind === 'edge') [x, z] = pushOff({ ax: l.a[0], az: l.a[1], bx: l.b[0], bz: l.b[1] }, jumpableHalf(l), x, z, r, opts.from);
+  // The valley's walls and hedges: solid to everyone (with a backstop, so nobody ends up on the hillside).
+  if (f.drive) {
+    for (const w of edgeSegs(f.drive)) if (Math.min(w.az, w.bz) - 2 < z && Math.max(w.az, w.bz) + 2 > z) [x, z] = pushOff(w, 0.25, x, z, r, opts.from);
+    x = Math.max(leftAt(f.drive, z) + r, Math.min(rightAt(f.drive, z) - r, x));
+  }
   if (!opts.gateShut) for (const p of opts.closed ?? []) for (const w of gateLine(p)) [x, z] = pushOff(w, 0, x, z, r, opts.from);
   return [x, z];
 }

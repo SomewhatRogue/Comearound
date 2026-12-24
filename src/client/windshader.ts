@@ -33,7 +33,8 @@ export function advanceAir(dt: number, wind: { x: number; z: number; s: number }
   u.uCloud.value.y += u.uWindDir.value.y * cloudSpeed * dt;
 }
 
-const GLSL = `
+/** The shared wind and cloud functions, for other shaders (the valley's grass). */
+export const AIR_GLSL = `
 uniform float uTime;
 uniform float uWind;
 uniform vec2 uWindDir;
@@ -73,7 +74,7 @@ export function swaying(color: string, extra: Partial<THREE.MeshStandardMaterial
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true, ...extra });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, windUniforms);
-    sh.vertexShader = `${GLSL}\nattribute float aGround;\nvarying vec2 vCbXZ;\nvarying float vGust;\n` + sh.vertexShader.replace('#include <project_vertex>', `
+    sh.vertexShader = `${AIR_GLSL}\nattribute float aGround;\nvarying vec2 vCbXZ;\nvarying float vGust;\n` + sh.vertexShader.replace('#include <project_vertex>', `
       vec4 mvPosition = vec4( transformed, 1.0 );
       #ifdef USE_INSTANCING
         mvPosition = instanceMatrix * mvPosition;
@@ -89,7 +90,7 @@ export function swaying(color: string, extra: Partial<THREE.MeshStandardMaterial
       vGust = gust * min(h * 5.0, 1.0);
       mvPosition = modelViewMatrix * mvPosition;
       gl_Position = projectionMatrix * mvPosition;`);
-    sh.fragmentShader = `${GLSL}\nvarying vec2 vCbXZ;\nvarying float vGust;\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = `${AIR_GLSL}\nvarying vec2 vCbXZ;\nvarying float vGust;\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 - 0.2 * cbCloud(vCbXZ);
       diffuseColor.rgb += vec3(0.07, 0.07, 0.04) * vGust;`);
   };
@@ -103,7 +104,7 @@ export function groundMaterial(extra: Partial<THREE.MeshStandardMaterialParamete
     Object.assign(sh.uniforms, windUniforms);
     sh.vertexShader = `varying vec2 vCbXZ;\n` + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vCbXZ = (modelMatrix * vec4(transformed, 1.0)).xz;`);
-    sh.fragmentShader = `${GLSL}\nvarying vec2 vCbXZ;\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    sh.fragmentShader = `${AIR_GLSL}\nvarying vec2 vCbXZ;\n` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       diffuseColor.rgb *= 1.0 - 0.24 * cbCloud(vCbXZ);
       diffuseColor.rgb += vec3(0.045, 0.05, 0.02) * cbGust(vCbXZ);`);
   };

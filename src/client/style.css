@@ -251,7 +251,7 @@ button.audio.is-off .off { display: inline; }
   #topbar > div, #topbar > button, .pen-count { padding: 4px 10px; font-size: 13px; }
   .side { top: 46px; max-height: calc(100% - 56px); width: 320px; padding: 12px 14px; }
   .side h2 { font-size: 21px; }
-  #intro { top: 16%; padding: 10px 18px; } #intro h2 { font-size: 24px; }
+  #intro { top: 16%; bottom: auto; padding: 10px 18px; } #intro h2 { font-size: 24px; }
   .sheet { padding: 14px 18px; } .sheet h2 { font-size: 22px; }
   #stamina { width: 130px; }
 }
@@ -378,3 +378,59 @@ button.audio.is-off .off { display: inline; }
 .rejoin-offer { display: flex; align-items: center; gap: 8px; margin-top: 8px; background: var(--sun); border: 2px solid var(--ink); border-radius: 999px; padding: 5px 6px 5px 14px; font-weight: 700; font-size: 15px; box-shadow: 0 3px 0 #0003; animation: drop 0.4s ease-out; }
 .rejoin-offer .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); font-size: 15px; padding: 5px 14px; }
 .rejoin-offer .link { font-size: 20px; line-height: 1; padding: 0 6px; background: none; border: 0; color: var(--ink); }
+
+/* The Long Drive */
+#title { position: fixed; inset: 0; z-index: 20; display: grid; grid-template-rows: auto 1fr; padding: calc(22px + env(safe-area-inset-top, 0px)) 18px calc(18px + var(--safe-b)); pointer-events: none; background: linear-gradient(#2b2a2255, transparent 30%, transparent 55%, #2b2a2266); }
+#title > * { pointer-events: auto; }
+.title-top { text-align: center; color: #fff; text-shadow: 0 2px 10px #0007; }
+.title-top h4 { margin: 0; font-size: 15px; font-weight: 600; opacity: 0.95; }
+.title-top h1 { margin: 0; font-size: clamp(42px, 11vw, 84px); line-height: 1; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.title-top p { margin: 8px 0 0; font-size: 17px; font-weight: 600; }
+.title-foot { align-self: end; justify-self: center; width: min(430px, 100%); background: var(--paper); border-radius: 18px; padding: 14px 16px 16px; box-shadow: 0 5px 0 #0003; }
+.title-foot .big { font-size: 21px; padding: 14px; }
+.title-more { justify-content: center; }
+.title-more .chip { padding: 7px 14px; font-size: 14px; }
+.cast { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.cast li { display: grid; grid-template-columns: 26px auto 1fr; column-gap: 8px; align-items: baseline; font-size: 14px; line-height: 1.3; }
+.cast li span { color: var(--ink-soft); }
+.cast li i { align-self: center; width: 24px; height: 17px; border-radius: 50% 50% 46% 46%; background: #f3eee2; box-shadow: inset 0 -3px 0 #0001, 0 0 0 1.5px #0002, 6px 2px 0 -4px #3b302b; }
+.cast .c-leader i { box-shadow: inset 0 -3px 0 #0001, 0 0 0 1.5px #0002, 6px 2px 0 -4px #3b302b, 7px 9px 0 -6px #e8b93a; }
+.cast .c-bolter i { width: 19px; }
+.cast .c-greedy i { width: 27px; height: 21px; }
+.cast .c-loner i { background: #3d3634; }
+.cast .c-lamb i { width: 16px; height: 12px; }
+.roll { gap: 6px; }
+.roll li { background: #fff; border-radius: 10px; padding: 8px 10px; grid-template-columns: 26px 1fr auto; animation: tally 0.45s cubic-bezier(.3,1.6,.5,1) both; animation-delay: var(--d); }
+.roll li em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--good); }
+.roll li.out em { color: var(--bad); }
+.roll li span { grid-column: 2 / -1; font-size: 13px; }
+.score-line { margin: 0; font-size: 17px; } .score-line b { font-size: 26px; color: var(--good); }
+body.titled #hud, body.titled #touch { display: none; }
+#place { position: absolute; top: 25%; left: 50%; transform: translateX(-50%); width: min(560px, calc(100% - 32px)); text-align: center; color: #fff; text-shadow: 0 2px 3px #0008, 0 0 18px #0006; opacity: 0; }
+#place h2 { margin: 0; font-size: clamp(32px, 8vw, 54px); line-height: 1.05; font-weight: 700; }
+#place p { margin: 4px 0 0; font-size: 17px; font-weight: 600; }
+@media (max-width: 560px) and (orientation: portrait) {
+  /* Beside the map, not under it; and the banner says the place, so the top bar needn't. */
+  #place { left: 74px; right: 10px; width: auto; transform: none; top: 13%; }
+  #place h2 { font-size: 31px; } #place p { font-size: 15px; }
+  body.driving #intro { top: 112px; bottom: auto; left: calc(50% + 35px); width: calc(100% - 94px); max-width: none; box-sizing: border-box; padding: 10px 14px; }
+  body.driving #intro h2 { font-size: 25px; }
+  body.driving #topbar > #phase { display: none !important; }
+}
+#place.play { animation: place 5.2s ease-in-out forwards; }
+@keyframes place { 0% { opacity: 0; translate: 0 10px; } 12%, 78% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 -6px; } }
+.sheep-tag { font-weight: 600; font-size: 11px; color: #fff; background: #2b2a2299; padding: 0 6px; border-radius: 999px; white-space: nowrap; transition: opacity 0.25s; }
+.sheep-say { font-weight: 700; font-size: 14px; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 0 8px; white-space: nowrap; }
+.sheep-say.cross { background: #ffe1da; } .sheep-say.eek { background: #fff3a8; } .sheep-say.nom { background: #dff2c8; } .sheep-say.love { color: #e0527e; border: 0; background: none; font-size: 20px; text-shadow: 0 1px 0 #fff; }
+.stray { position: absolute; font-weight: 600; font-size: 13px; background: #fffbe8; border: 2px solid var(--ink); border-radius: 999px; padding: 3px 10px; white-space: nowrap; box-shadow: 0 2px 0 #0003; }
+@media (max-height: 560px) and (orientation: landscape) {
+  #title { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr; align-items: center; gap: 16px; }
+  .title-foot { align-self: center; padding: 10px 14px 12px; } .cast { gap: 4px; } .cast li { font-size: 13px; }
+  .title-top { align-self: start; } .title-top h1 { font-size: 46px; }
+  /* Two columns, so the whole roll call fits. */
+  .roll { display: grid; grid-template-columns: 1fr 1fr; } .roll li { padding: 5px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { #place.play { animation-timing-function: step-end; } }
+
+/* Nothing to say, nothing to show. */
+.sheep-say:empty { display: none !important; }

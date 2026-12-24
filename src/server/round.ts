@@ -11,6 +11,8 @@ import { DOG, HAZARD, SCORE } from '../shared/tuning';
 import { isPenned, spawnFlock } from './flock';
 import { goatPenned, makeGoats } from './goat';
 import { startWind } from './wind';
+import { noteArrivals, rollCall } from './cast';
+import { startTractor } from './tractor';
 import { startWeather } from './weather';
 import { activeDogs, type Room } from './state';
 import { calmScore, freshCalm, sampleCalm } from './calm';
@@ -38,6 +40,7 @@ export function startField(room: Room): void {
   room.goats = makeGoats(room);
   startWind(room);
   startWeather(room);
+  startTractor(room);
   room.holdFor = [0, 0];
   room.closedPens = [];
   room.doneAt = [null, null];
@@ -96,6 +99,7 @@ export function tickRound(room: Room, dt: number): void {
   room.timeLeft -= dt;
   sampleCalm(room, dt);
   updateGates(room);
+  noteArrivals(room, (s) => isPenned(room.field, s));
   const teams: (0 | 1 | null)[] = room.mode === 'versus' ? [0, 1] : [null];
   for (const t of teams) {
     const i = t ?? 0;
@@ -125,7 +129,7 @@ export function scoreField(room: Room, team: 0 | 1 | null): FieldScore {
   // Clean dogs: on a field with mud, points for how clean the team's dogs are at the end.
   const cleanBonus = room.field.mud?.length && dogs.length ? Math.round(HAZARD.cleanBonus * (1 - dogs.reduce((n, d) => n + d.mud, 0) / dogs.length)) : 0;
   const score = Math.max(0, penned * SCORE.perSheep + timeBonus + calmBonus + goatBonus + cleanBonus - lostPenalty);
-  return { team, penned, total, timeBonus, calmBonus, goatBonus, lost, lostPenalty, cleanBonus, score };
+  return { team, penned, total, timeBonus, calmBonus, goatBonus, lost, lostPenalty, cleanBonus, score, roll: rollCall(room, (s) => isPenned(room.field, s)) };
 }
 
 export function endField(room: Room): void {

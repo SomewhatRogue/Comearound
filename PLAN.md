@@ -2,6 +2,12 @@
 
 ## Current slice
 
+**v2: The Long Drive, first stretch** (Claude Opus 5.6, 2026-12-23, branch `long-drive`). Playable end
+to end; waiting on Kyle's verdict on look and feel before the playable goat and the daily drive.
+Spec: `docs/features/long-drive.md`.
+
+Before that:
+
 **Slice 2: Come Bye! herding, end to end** (Claude Opus 5.5, 2026-10-30). Built and verified;
 waiting on Kyle's first play. Spec: `docs/features/slice-02.md`.
 

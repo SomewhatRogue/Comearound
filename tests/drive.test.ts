@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { GameRoom } from '../src/server/game';
+import { publicView } from '../src/server/view';
+import { decodeView, encodeView } from '../src/shared/wire';
+import { CAST, MOOD, VALLEY, inside, trackAt } from '../src/shared/valley';
+import { TRACTOR } from '../src/shared/tuning';
+
+const d = VALLEY.drive!;
+/** A drive under way with one human dog, parked out of everyone's way. */
+function drive(seed = 1) {
+  const room = new GameRoom(() => {}, { seed });
+  room.message('c1', JSON.stringify({ t: 'hello', token: 'me', look: { name: 'Kyle' } }));
+  room.message('c1', JSON.stringify({ t: 'start', mode: 'trials', fillBots: false, course: 'drive' }));
+  for (let i = 0; i < 400 && room.phase !== 'playing'; i++) room.tick(0.05);
+  room.goats = [];
+  const dog = [...room.dogs.values()][0];
+  Object.assign(dog, { x: 0, z: 103 });
+  const by = (habit: string) => room.sheep.find((s) => s.id === CAST.find((c) => c.habit === habit)!.id)!;
+  const put = (x: number, z: number) => room.sheep.forEach((s, i) => Object.assign(s, { x: x + (i % 4) - 1.5, z: z + Math.floor(i / 4), wx: x, wz: z, vx: 0, vz: 0, fear: 0 }));
+  const run = (sec: number, each?: () => void) => { for (let t = 0; t < sec; t += 0.05) { each?.(); room.tick(0.05); } };
+  return { room, dog, by, put, run };
+}
+
+describe('The Long Drive', () => {
+  it('is one field with fourteen sheep, five of them named', () => {
+    const { room } = drive();
+    expect(room.field.id).toBe('valley');
+    expect(room.sheep).toHaveLength(14);
+    expect(CAST.map((c) => c.id).every((id) => room.sheep.some((s) => s.id === id))).toBe(true);
+  });
+
+  it('keeps sheep and dogs inside the valley walls, however hard they are chased', () => {
+    const { room, dog, put, run } = drive(3);
+    for (const [x, z] of [[-1, 74], [-6, 45], [4, -37], [2, -58]]) {
+      put(trackAt(d, z), z);
+      Object.assign(dog, { x: trackAt(d, z), z: z + 3 });
+      run(6, () => {
+        const c = room.sheep[4];
+        const l = Math.hypot(c.x - dog.x, c.z - dog.z) || 1;
+        Object.assign(dog, { dx: (c.x - dog.x) / l, dz: (c.z - dog.z) / l, wantSprint: true, stamina: 100 });
+      });
+      for (const o of [...room.sheep, dog]) expect(inside(d, o.x, o.z)).toBeGreaterThan(-0.05);
+      expect(Number.isFinite(x)).toBe(true);
+    }
+  });
+
+  it('Duchess plants her feet when barked at, then gets over it', () => {
+    const { room, by, put, run } = drive();
+    put(0, 30);
+    const s = by('leader');
+    room.noises.push({ kind: 'bark', x: s.x + 2, z: s.z, by: null, power: 1 });
+    run(0.05);
+    expect(s.mood).toBe(MOOD.planted);
+    const [x, z] = [s.x, s.z];
+    run(2);
+    expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(0.6);
+    run(3);
+    expect(s.mood).not.toBe(MOOD.planted);
+  });
+
+  it('the flock follows Duchess over the bridge', () => {
+    const { room, by, put, run } = drive(2);
+    put(8, 3);
+    const s = by('leader');
+    run(25, () => Object.assign(s, { x: 8, z: -16, vx: 0, vz: 0 }));
+    const plain = room.sheep.filter((q) => !CAST.some((c) => c.id === q.id));
+    expect(plain.filter((q) => q.z < -8).length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('Button trots after a calm dog', () => {
+    const { dog, by, put, run } = drive();
+    put(0, 60);
+    const s = by('lamb');
+    Object.assign(s, { x: -5, z: 40 });
+    Object.assign(dog, { x: -5, z: 36, dx: 0, dz: 0 });
+    run(3);
+    expect(Math.hypot(s.x - dog.x, s.z - dog.z)).toBeLessThan(2.6);
+    expect(s.mood).toBe(MOOD.following);
+  });
+
+  it('Pudding stops for turnips, but not for ever', () => {
+    const { by, put, run } = drive();
+    put(0, 90);
+    const s = by('greedy');
+    Object.assign(s, { x: d.tasty[0].x, z: d.tasty[0].z });
+    run(3);
+    expect(s.mood).toBe(MOOD.eating);
+    run(14);
+    expect(s.mood).not.toBe(MOOD.eating);
+  });
+
+  it('the tractor stops and honks for sheep in the road, and never drives through them', () => {
+    const { room, put, run } = drive();
+    put(4, d.road.z - 0.5);
+    Object.assign(room.tractor!, { x: -8, dir: 1, rest: 0 });
+    let nearest = 99;
+    run(4, () => {
+      room.sheep.forEach((s, i) => i < 3 && Object.assign(s, { x: 4, z: d.road.z }));
+      nearest = Math.min(nearest, 4 - room.tractor!.x);
+    });
+    expect(room.tractor!.stopped).toBe(true);
+    expect(room.tractor!.honks).toBeGreaterThan(0);
+    expect(nearest).toBeGreaterThan(TRACTOR.sees * 0.5);
+  });
+
+  it('moods, the tractor and the roll call survive the wire', () => {
+    const { room, by, run } = drive();
+    run(0.1);
+    by('loner').mood = MOOD.sneaking;
+    room.sheep.forEach((s, i) => i !== 3 && Object.assign(s, { x: (i % 5) - 2, z: -92 }));
+    room.timeLeft = 0.2;
+    const v = publicView(room);
+    const back = decodeView(JSON.parse(JSON.stringify(encodeView(v))));
+    expect(back.sheep.map((s) => s.mood ?? 0)).toEqual(v.sheep.map((s) => s.mood ?? 0));
+    expect(back.tractor!.x).toBeCloseTo(v.tractor!.x, 1);
+    run(1);
+    const end = decodeView(JSON.parse(JSON.stringify(encodeView(publicView(room)))));
+    const roll = end.fieldScores[0][0].roll!;
+    expect(roll).toHaveLength(5);
+    expect(roll.filter((r) => r.order > 0)).toHaveLength(4);
+  });
+});

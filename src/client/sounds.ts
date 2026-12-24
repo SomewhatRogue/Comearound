@@ -30,6 +30,35 @@ export class SoundDirector {
     bark(d.look, Math.max(0.15, 1 - dist / 30));
   }
 
+  private bellCd = 0;
+  private puttCd = 0;
+  private honks = -1;
+  private bellAt = { x: 0, z: 0 };
+  /** The Long Drive: Duchess's bell as she walks (so you can hear where she is), and the tractor. */
+  private drive(pub: PublicView, self: { x: number; z: number }, dt: number): void {
+    const t = pub.tractor;
+    if (!t || pub.phase !== 'playing') return void (this.honks = -1);
+    const lead = pub.sheep.find((s) => s.id === 1);
+    this.bellCd -= dt;
+    if (lead && this.bellCd <= 0) {
+      const step = Math.hypot(lead.x - this.bellAt.x, lead.z - this.bellAt.z);
+      if (step > 0.75) {
+        this.bellAt = { x: lead.x, z: lead.z };
+        this.bellCd = 0.42;
+        sfx.sheepBell(Math.max(0, 1 - Math.hypot(lead.x - self.x, lead.z - self.z) / 34) * (lead.penned ? 0.5 : 1));
+      }
+    }
+    const road = -50;
+    const near = Math.max(0, 1 - Math.hypot(t.x - self.x, road - self.z) / 38);
+    this.puttCd -= dt;
+    if (near > 0 && this.puttCd <= 0) {
+      this.puttCd = t.stopped ? 0.21 : 0.12;
+      sfx.putt(near);
+    }
+    if (this.honks >= 0 && t.honks > this.honks && near > 0) sfx.honk(near);
+    this.honks = t.honks;
+  }
+
   bleat(dist: number): void {
     sfx.bleat(Math.max(0.15, 1 - dist / 25));
   }
@@ -57,6 +86,7 @@ export class SoundDirector {
     this.penned = n;
 
     if (!self) return;
+    this.drive(pub, self, dt);
     // A worried baa from a frightened sheep near you, now and then.
     if (this.baaCd <= 0) {
       const scared = pub.sheep.find((s) => s.fear > 0.7 && Math.hypot(s.x - self.x, s.z - self.z) < 10);

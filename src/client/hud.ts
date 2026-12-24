@@ -15,11 +15,14 @@ export class Hud {
   private naughtyTimer: ReturnType<typeof setTimeout> | undefined;
   private introKey = '';
   private countKey = '';
+  /** The Long Drive: which stretch the flock has reached (valley/hud.ts). */
+  place = '';
 
   update(pub: PublicView, me: PrivateView): void {
     const field = fieldById(pub.fieldId);
     const run = pub.phase !== 'lobby';
-    $('phase').textContent = pub.phase === 'lobby' ? 'The Meadow' : `${field.name} · ${pub.fieldIdx + 1}/${pub.fieldCount}`;
+    document.body.classList.toggle('driving', !!field.drive && pub.phase !== 'lobby');
+    $('phase').textContent = pub.phase === 'lobby' ? 'The Meadow' : field.drive ? this.place || field.name : `${field.name} · ${pub.fieldIdx + 1}/${pub.fieldCount}`;
     const playing = pub.phase === 'playing';
     $('clock').style.display = playing ? '' : 'none';
     const mm = Math.floor(pub.timeLeft / 60);
@@ -67,7 +70,7 @@ export class Hud {
       el.hidden = !ik;
       if (ik) {
         const team = pub.mode === 'versus' && self ? `<p class="team team${self.team}">You're on <b>${TEAM_NAMES[self.team]}</b>. Your sheep wear ${TEAM_NAMES[self.team].toLowerCase()} paint.</p>` : '';
-        el.innerHTML = `<h4>Field ${pub.fieldIdx + 1} of ${pub.fieldCount}</h4><h2>${field.name}</h2>${team}<p>${TIPS[field.id] ?? ''}</p>`;
+        el.innerHTML = `<h4>${field.drive ? 'High Fold Farm to Thistlewick' : `Field ${pub.fieldIdx + 1} of ${pub.fieldCount}`}</h4><h2>${field.name}</h2>${team}<p>${TIPS[field.id] ?? ''}</p>`;
         el.classList.remove('play');
         void el.offsetWidth;
         el.classList.add('play');
@@ -128,6 +131,7 @@ export class Hud {
 }
 
 const TIPS: Record<string, string> = {
+  valley: 'Get the whole flock to the fold on the green before dark. Mind the goat.',
   brook: 'Sheep won\'t swim. Find a bridge. Mind the mud.',
   lane: 'The north fence is broken and the wind blows that way. Keep downwind of them.',
   billy: 'Three goats, two bridges, a broken fence and a gale. Good luck.',
