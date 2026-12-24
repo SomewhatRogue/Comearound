@@ -5,7 +5,7 @@
  */
 import { gateOf, penWalls, type FieldDef } from '../shared/field';
 import type { PublicView } from '../shared/protocol';
-import { MOOD, edgeSegs, type Land } from '../shared/valley';
+import { MOOD, edgeSegs, gateSeg, type Land } from '../shared/valley';
 import { TEAM_COLORS } from './scene';
 
 /** Hillside, and the way through. */
@@ -57,6 +57,22 @@ export class Minimap {
       c.strokeStyle = '#8d8570';
       c.lineWidth = 1;
       edgeSegs(f.drive).slice(0, n * 2).forEach((q) => { c.beginPath(); c.moveTo(X(q.ax), Z(q.az)); c.lineTo(X(q.bx), Z(q.bz)); c.stroke(); });
+      const line = (q: { ax: number; az: number; bx: number; bz: number }) => { c.beginPath(); c.moveTo(X(q.ax), Z(q.az)); c.lineTo(X(q.bx), Z(q.bz)); c.stroke(); };
+      f.drive.walls?.forEach(line);
+      const g = f.drive.gate;
+      if (g && pub.shut) {
+        c.strokeStyle = '#c2463b';
+        c.lineWidth = 2.4;
+        line(gateSeg(g));
+        // The bell, winking.
+        c.fillStyle = Math.floor(now / 400) % 2 ? '#ffd23f' : '#fff6d0';
+        c.strokeStyle = '#5a4030';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(X(g.bell.x), Z(g.bell.z), 2.8, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
       c.fillStyle = f.drive.land === 'snow' ? '#7d7f86' : '#b9b2a2';
       for (const r of f.drive.roads) c.fillRect(0, Z(r.z) - 1, W, 2.4);
       c.fillStyle = '#c8372d';
@@ -73,6 +89,15 @@ export class Minimap {
       c.strokeStyle = '#b08a5a';
       c.lineWidth = s.w * scale * 0.9;
       for (const b of s.bridges) {
+        if (b.ford) {
+          c.strokeStyle = '#a9d3e6';
+          c.lineWidth = s.w * scale;
+          c.beginPath();
+          c.moveTo(X(b.x - b.w / 2), Z(b.z));
+          c.lineTo(X(b.x + b.w / 2), Z(b.z));
+          c.stroke();
+          continue;
+        }
         c.beginPath();
         c.arc(X(b.x), Z(b.z), (b.w / 2) * scale, 0, Math.PI * 2);
         c.fillStyle = '#b08a5a';
@@ -128,8 +153,11 @@ export class Minimap {
       c.stroke();
     }
     // Sheep, goats, dogs.
+    // In mist the map only knows what you can see.
+    const me = pub.dogs.find((d) => d.id === you);
+    const hid = (o: { x: number; z: number }) => pub.weather.kind === 'mist' && !!me && Math.hypot(o.x - me.x, o.z - me.z) > 20;
     for (const s of pub.sheep) {
-      if (s.lost) continue;
+      if (s.lost || hid(s)) continue;
       // Somebody waiting to be found.
       if (s.mood === MOOD.waiting) {
         c.fillStyle = '#f2c84b';
@@ -154,7 +182,7 @@ export class Minimap {
     }
     c.fillStyle = '#e2571f';
     for (const q of pub.foxes ?? []) {
-      if (q.mood === 'hide') continue;
+      if (q.mood === 'hide' || hid(q)) continue;
       c.beginPath();
       c.moveTo(X(q.x), Z(q.z) - 3.6);
       c.lineTo(X(q.x) + 3.4, Z(q.z) + 2.6);

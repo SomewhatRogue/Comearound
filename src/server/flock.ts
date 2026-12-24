@@ -13,6 +13,7 @@ import { MOOD, castOf, leftAt, nextWay, rightAt } from '../shared/valley';
 import { habit, insideDrive } from './cast';
 import { hazardForces } from './hazards';
 import { foxPush } from './fox';
+import { tickSwept, tickWade } from './river';
 import { trafficPush } from './traffic';
 import { isDown } from './dogs';
 import { inLineup } from './lobby';
@@ -49,6 +50,10 @@ export function tickFlock(room: Room, dt: number): void {
   const pennedNow = flock.map((s) => isPenned(room.field, s));
   for (const s of flock) {
     if (s.lost || s.mood === MOOD.carried) continue;
+    if (s.mood === MOOD.swept) {
+      tickSwept(room, s, dt);
+      continue;
+    }
     if (s.mood === MOOD.waiting) {
       waitToBeFound(room, s, dogs, dt);
       continue;
@@ -268,8 +273,10 @@ export function tickFlock(room: Room, dt: number): void {
     [s.vx, s.vz] = clampLen(s.vx, s.vz, max);
     s.x += s.vx * dt;
     s.z += s.vz * dt;
+    if (room.phase === 'playing') tickWade(room, s, dt);
+    if (s.mood === MOOD.swept as number) continue;
     const [hx, hz] = [s.x, s.z];
-    [s.x, s.z] = collide(room.field, s.x, s.z, SHEEP.radius, { from: before[flock.indexOf(s)], leak: true, closed: room.closedPens });
+    [s.x, s.z] = collide(room.field, s.x, s.z, SHEEP.radius, { from: before[flock.indexOf(s)], leak: true, closed: room.closedPens, shut: room.shut });
     // Hitting a fence stops you going into it (no pressing on through it forever).
     const [cx2, cz2] = [s.x - hx, s.z - hz];
     const cl = Math.hypot(cx2, cz2);
@@ -280,7 +287,7 @@ export function tickFlock(room: Room, dt: number): void {
     if (Math.hypot(s.vx, s.vz) > 0.15) s.rot = Math.atan2(s.vx, s.vz);
     s.fear = Math.max(0, s.fear - 0.12 * dt);
   }
-  const live = flock.filter((s) => !s.lost && s.mood !== MOOD.carried);
+  const live = flock.filter((s) => !s.lost && s.mood !== MOOD.carried && s.mood !== MOOD.swept);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) separate(live[i], live[j], SHEEP.radius * 2);
   // Sheep give way to dogs entirely (a dog can stand in a gap and block it).
   // (Dogs waiting in the lobby's row included: sheep don't fear them, but don't walk through them.)
@@ -288,8 +295,8 @@ export function tickFlock(room: Room, dt: number): void {
   for (const s of live) for (const d of bodies) separate(s, d, SHEEP.radius + DOG.radius, 1);
   // Being shoved never puts a sheep through a fence.
   flock.forEach((s, i) => {
-    if (s.lost || s.mood === MOOD.carried) return;
-    [s.x, s.z] = collide(room.field, s.x, s.z, SHEEP.radius, { from: before[i], leak: true, closed: room.closedPens });
+    if (s.lost || s.mood === MOOD.carried || s.mood === MOOD.swept) return;
+    [s.x, s.z] = collide(room.field, s.x, s.z, SHEEP.radius, { from: before[i], leak: true, closed: room.closedPens, shut: room.shut });
     // Out through a gap in the fence: gone.
     if (outOfField(room.field, s.x, s.z, 1.2)) {
       s.lost = true;
@@ -298,8 +305,8 @@ export function tickFlock(room: Room, dt: number): void {
   });
 }
 
-/** Not with the flock: a stray nobody's found yet, or one a fox has hold of. */
-export const away = (s: Sheep): boolean => s.mood === MOOD.waiting || s.mood === MOOD.carried;
+/** Not with the flock: a stray nobody's found yet, or one a fox has hold of, or one going down the river. */
+export const away = (s: Sheep): boolean => s.mood === MOOD.waiting || s.mood === MOOD.carried || s.mood === MOOD.swept;
 
 /** A stray stands about where she got to until a dog comes for her. Then she's one of yours. */
 function waitToBeFound(room: Room, s: Sheep, dogs: { id: string; x: number; z: number; look: { name: string } }[], dt: number): void {

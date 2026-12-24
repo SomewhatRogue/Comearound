@@ -117,6 +117,19 @@ export function fuse(part: THREE.Group, key?: string): void {
 }
 
 /** `whole`: finished as it is, so bake it (named sheep add their own touches first). */
+/** A lot of small still things as one: everything in `g` baked into a single mesh where it stands (labels, signs and see-through bits stay as they are). */
+export function flatten(g: THREE.Object3D): THREE.Group {
+  g.updateMatrixWorld(true);
+  const out = group('flat');
+  const parts: THREE.Object3D[] = [];
+  g.traverse((o) => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) parts.push(o); });
+  for (const o of parts) if (!o.children.length) out.attach(o);
+  fuse(out);
+  // Whatever couldn't be baked stays in its own group.
+  out.add(g);
+  return out;
+}
+
 export function sheepMesh(black = false, whole = true): SheepRig {
   const root = group('sheep');
   const body = group('body');

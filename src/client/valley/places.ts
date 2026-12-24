@@ -66,7 +66,7 @@ function house(b: Baker, g: Baker, x: number, y: number, z: number, turn: number
 }
 
 /** A painted board, lettered in the game's own font. */
-function signboard(text: string, w: number, h: number, x: number, y: number, z: number, turn: number): THREE.Mesh {
+export function signboard(text: string, w: number, h: number, x: number, y: number, z: number, turn: number): THREE.Mesh {
   const c = document.createElement('canvas');
   [c.width, c.height] = [512, Math.round((512 * h) / w)];
   const t = new THREE.CanvasTexture(c);
@@ -142,6 +142,7 @@ export function buildPlaces(f: FieldDef): Places {
   }
   // The stone bridge: a humped deck, parapets, and two arches' worth of shadow.
   for (const s of f.streams ?? []) for (const br of s.bridges) {
+    if (br.ford) continue;
     const e = bridgeEnds(s, br);
     const half = s.w / 2 + 2;
     b.place(br.x, 0, br.z, Math.atan2(e.ux, e.uz) + (Math.abs(e.uz) > 0.5 ? -Math.atan2(e.ux, e.uz) : 0));
@@ -230,7 +231,7 @@ export function buildPlaces(f: FieldDef): Places {
 
   // Fingerposts: at the yard gate and past the bridge.
   const over = own ? f.streams?.[0]?.bridges[0] : undefined;
-  const posts = own ? [[3, 80.8, 0.12], ...(over ? [[over.x + 4.4, over.z - 6.5, -0.2]] : [])] : [[3.2, 80.5, 0.12], [12, -12, -0.2]];
+  const posts = own ? [[3, 80.8, 0.12], ...(over ? [[over.x + (over.ford ? over.w / 2 + 2.6 : 4.4), over.z - 6.5, -0.2]] : [])] : [[3.2, 80.5, 0.12], [12, -12, -0.2]];
   for (const [x, z, t] of posts) {
     b.place(x, Y(x, z), z, t).box(0.16, 2.3, 0.16, WHITE, 0, 1.1, 0).box(1.9, 0.4, 0.06, WHITE, 0.2, 1.95, 0.1);
     signs.add(signboard(d.to, 1.8, 0.34, x + 0.2, Y(x, z) + 1.95, z + 0.18, t));

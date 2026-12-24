@@ -68,7 +68,7 @@ export function hazardForces(room: Room, s: Sheep, dogs: Dog[], penned: boolean,
   }
 
   // Now and then a sheep takes fright at nothing at all and bolts (not near a dog lying down).
-  const spookEvery = SHEEP.spookEvery / (room.weather.kind === 'clear' ? 1 : WEATHER.rainSpook) / nervy;
+  const spookEvery = SHEEP.spookEvery / (room.weather.kind === 'rain' || room.weather.kind === 'storm' ? WEATHER.rainSpook : 1) / nervy;
   if (!penned && room.phase === 'playing' && room.rng.next() < dt / spookEvery && !dogs.some((d) => isDown(d) && Math.hypot(d.x - s.x, d.z - s.z) < DOG.calmRadius)) {
     const a = room.rng.range(0, Math.PI * 2);
     s.vx += Math.cos(a) * SHEEP.spookKick;

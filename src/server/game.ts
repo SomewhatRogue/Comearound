@@ -16,6 +16,7 @@ import { bark, moveDog, separateDogs } from './dogs';
 import { spawnFlock, tickFlock } from './flock';
 import { tickGoats } from './goat';
 import { tickFoxes } from './fox';
+import { tickGate } from './gate';
 import { tickTraffic } from './traffic';
 import { tickWind } from './wind';
 import { tickWeather } from './weather';
@@ -65,6 +66,10 @@ export class GameRoom implements Room {
   noises: Room['noises'] = [];
   traffic: Room['traffic'] = [];
   foxes: Room['foxes'] = [];
+  shut = false;
+  lastCall = false;
+  waitT = 0;
+  sweptAt = -99;
   seed = 1;
   carry: Room['carry'] = null;
   rng: Rng;
@@ -204,7 +209,7 @@ export class GameRoom implements Room {
       else Object.assign(d, { spectator: false, frozen: 0, auto: null, practising: false });
     }
     this.goats = [];
-    [this.traffic, this.foxes, this.carry] = [[], [], null];
+    [this.traffic, this.foxes, this.carry, this.shut] = [[], [], null, false];
     this.field = PRACTICE;
     gatherInHub(this);
     this.wind = { x: 1, z: 0, s: 0 };
@@ -230,6 +235,7 @@ export class GameRoom implements Room {
       tickGoats(this, dt);
       tickTraffic(this, dt);
       tickFoxes(this, dt);
+      tickGate(this, dt);
     }
     if (this.phase === 'playing' || this.phase === 'lobby') tickFlock(this, dt);
     this.noises = [];

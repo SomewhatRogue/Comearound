@@ -65,7 +65,8 @@ export class Entities {
   /** Stood on something this high (the dog creator's stone). */
   perch = 0;
   /** Name tags that would sit on top of each other: whoever is up to something wins. */
-  tidyTags(): void {
+  /** `sees`: how far off a name can be read (less in mist). */
+  tidyTags(sees = 46): void {
     const cam = this.stage.camera;
     const [W, H] = [innerWidth, innerHeight];
     // The goat's patience only matters once she's near.
@@ -76,7 +77,7 @@ export class Entities {
     for (const { c, at } of all) {
       const p = this.v.copy(at).project(cam);
       const [x, y] = [(p.x * W) / 2, (p.y * H) / 2];
-      const far = Math.hypot(at.x - cam.position.x, at.z - cam.position.z) > 46;
+      const far = Math.hypot(at.x - cam.position.x, at.z - cam.position.z) > sees;
       // Somebody waiting to be found calls out when you're near enough to go and get her.
       if (c.mood === MOOD.waiting) c.say.element.style.opacity = Math.hypot(at.x - cam.position.x, at.z - cam.position.z) > 38 ? '0' : '1';
       const show = !far && taken.every(([a, b]) => Math.abs(a - x) > 58 || Math.abs(b - y) > 19);
@@ -345,6 +346,10 @@ export class Entities {
       [v.lastX, v.lastZ] = [root.position.x, root.position.z];
       v.facing = lerpAngle(v.facing, s.rot, 1 - Math.exp(-dt * 8));
       root.rotation.y = v.facing;
+      // Going down the river, on her back, bobbing.
+      const swept = s.mood === MOOD.swept;
+      root.rotation.z = swept ? 2.5 + Math.sin(time * 5 + v.jitter) * 0.35 : 0;
+      if (swept) root.position.y = 0.3 + Math.sin(time * 4 + v.jitter) * 0.08;
       const running = v.speed > 1.2;
       v.phase += dt * Math.min(v.speed, 6) * 3.2;
       const amp = Math.min(0.6, v.speed * 0.15);

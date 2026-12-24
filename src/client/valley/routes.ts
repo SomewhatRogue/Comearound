@@ -39,7 +39,10 @@ export function routeCards(picked: CourseId, bests: Record<CourseId, number>, ho
 /** Gates got through on a run of The Drove. */
 export const gatesOf = (fs: FieldScore[][]): number => fs.filter((f, i) => f[0].penned >= needFor(i)).length;
 
-const CHIP: Record<Trouble, string> = { river: 'River', fox: 'Fox', tractor: 'Tractor', goat: 'Goat', van: 'Post van', mud: 'Bogs', rain: 'Rain', brambles: 'Brambles', foxes: 'Foxes', storm: 'Thunder' };
+const CHIP: Record<Trouble, string> = { river: 'River', current: 'Fast river', gate: 'Shut gate', mist: 'Mist', fox: 'Fox', tractor: 'Tractor', goat: 'Goat', van: 'Post van', mud: 'Bogs', rain: 'Rain', brambles: 'Brambles', foxes: 'Foxes', storm: 'Storm' };
+
+/** The Drove goes in waves. */
+export const MOODS = { quiet: '<b class="new easy">Quiet</b> Nothing on this road but sunshine and a few lost sheep. Fill up.', rough: '<b class="new rough">Rough</b> The worst of it, all at once. A quiet one comes after.' };
 
 /** Between legs: who got in, what they wanted, and what's down the road. */
 export function restCard(pub: PublicView): string {
@@ -59,9 +62,9 @@ export function restCard(pub: PublicView): string {
   if (!through) return `<div class="sheet card-end rest"><h4>Gate ${leg.n + 1}: ${esc(here.to)}</h4><h2>${s.penned ? `Only ${s.penned} got in` : 'Nobody got in'}</h2><p>They wanted ${need} before they'd open the far gate. The drove ends here.</p>${facts ? `<ul class="facts">${facts}</ul>` : ''}</div>`;
   const next = fieldById(legId('drove', leg.seed, leg.n + 1)).drive!;
   const { set, fresh } = troublesOf('drove', leg.seed, leg.n + 1);
-  const chips = [...set].filter((t) => t !== fresh).map((t) => `<i>${CHIP[t]}</i>`).join('');
+  const chips = [...set].filter((t) => t !== fresh && !(t === 'river' && set.has('current'))).map((t) => `<i>${CHIP[t]}</i>`).join('');
   return `<div class="sheet card-end rest">${top}<h2>${s.penned} home safe</h2>${facts ? `<ul class="facts">${facts}</ul>` : ''}
-    <div class="ahead"><h3>Next, ${esc(next.to)}</h3>${fresh ? `<p class="fresh"><b>New</b> ${SAY_NEW[fresh]}</p>` : ''}${chips ? `<p class="chips">${chips}</p>` : ''}<p>That gate wants <b>${needFor(leg.n + 1)}</b>. You're taking <b>${s.penned}</b>.</p></div></div>`;
+    <div class="ahead"><h3>Next, ${esc(next.to)}</h3>${next.mood ? `<p class="fresh">${MOODS[next.mood]}</p>` : ''}${fresh ? `<p class="fresh"><b>New</b> ${SAY_NEW[fresh]}</p>` : ''}${chips ? `<p class="chips">${chips}</p>` : ''}<p>That gate wants <b>${needFor(leg.n + 1)}</b>. You're taking <b>${s.penned}</b>.</p></div></div>`;
 }
 
 /** The end of a drive: The Drove by how far you got, the others by who's home. */

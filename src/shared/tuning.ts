@@ -129,6 +129,11 @@ export const WEATHER = {
   cowerSlow: 0.3,
 };
 
+/** A river with a current (server/river.ts): how much of it sheep and dogs feel, and being swept off. */
+export const RIVER = { sheep: 1, dog: 0.62, slow: 0.8, swept: 4.4, ashore: [9, 13] as [number, number] };
+/** The shut gate: how near the bell a dog has to get, and how long the flock waits before a bot goes. */
+export const GATE = { bell: 2.3, botAfter: 1.5, botAfterYou: 16 };
+
 /** The tractor on the Long Drive's farm road. */
 export const TRACTOR = {
   speed: 5,

@@ -326,6 +326,16 @@ export const sfx = {
   whine(volume = 1) {
     voice({ f0: 980, f1: 520, dur: 0.4, type: 'triangle', gain: 0.06 * volume, vib: 18, vibRate: 9 });
   },
+  /** Into the river. */
+  splosh() {
+    noise({ dur: 0.35, f0: 900, f1: 260, gain: 0.16, q: 0.8 });
+    noise({ dur: 0.25, f0: 2200, f1: 900, gain: 0.06, q: 1, at: 0.08 });
+  },
+  /** The gate's bell: ding ding ding, and the hinge complaining. */
+  gate(volume = 1) {
+    for (const at of [0, 0.19, 0.38]) (voice({ f0: 1568, f1: 1560, dur: 0.5, type: 'triangle', gain: 0.08 * volume, at }), voice({ f0: 3140, dur: 0.25, gain: 0.025 * volume, at }));
+    voice({ f0: 210, f1: 330, dur: 0.7, type: 'sawtooth', gain: 0.03 * volume, lp: 1300, vib: 30, vibRate: 17, at: 0.5 });
+  },
   thud() {
     voice({ f0: 120, f1: 70, dur: 0.22, gain: 0.16 });
   },

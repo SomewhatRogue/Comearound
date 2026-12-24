@@ -27,6 +27,8 @@ export interface BotBrain {
   angle?: number;
   /** Seeing to Button, who got left behind. */
   fetching?: boolean;
+  /** Off round the jumps to open the gate. */
+  running?: boolean;
   /** Lying by the gate while the last few come in. */
   keeping?: boolean;
 }
@@ -103,7 +105,7 @@ export interface Sheep {
   gx?: number;
   gz?: number;
   deeds?: number;
-  /** Pudding: seconds into this patch, and the patch she's had enough of. */
+  /** Pudding: seconds into this patch, and the patches she's had enough of (a bit each). */
   fed?: number;
   full?: number;
   order?: number;
@@ -162,7 +164,7 @@ export interface Room {
   course: CourseId;
   /** Challenge fields: pens whose gates are shut right now (their count is exactly right). */
   closedPens: Pen[];
-  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow'; flashes: number; nextFlash: number; fx: number; fz: number };
+  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow' | 'mist'; flashes: number; nextFlash: number; fx: number; fz: number };
   fieldScores: FieldScore[][];
   leaderboard: LeaderRow[];
   /** Calm herding so far this field, per team (calm.ts). */
@@ -172,6 +174,12 @@ export interface Room {
   /** Tractors and vans on a long drive's roads, and the foxes outside its walls. */
   traffic: Vehicle[];
   foxes: Fox[];
+  /** The gate across the way is shut, and how long the flock's stood at it (gate.ts). When a sheep last got swept off (river.ts). */
+  shut: boolean;
+  /** The Drove's last few seconds at the gate have been given out. */
+  lastCall: boolean;
+  waitT: number;
+  sweptAt: number;
   /** The generated roads: which run of them this is (route.ts). */
   seed: number;
   /** The Drove: the sheep who set off on the next leg. Null: a fresh flock. */

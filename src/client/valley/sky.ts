@@ -59,6 +59,8 @@ export class Daylight {
   /** The land's own air (lands.ts), and how dull the weather is (0 fine to 1 pouring). */
   air = { c: new THREE.Color('#ffffff'), k: 0 };
   gloom = 0;
+  /** Mist: 0 clear to 1, when you can't see the next field. */
+  mist = 0;
   private u = { uZenith: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uGlow: { value: this.glow }, uSunDir: { value: this.sunDir }, uTime: { value: 0 }, uNight: { value: 0 } };
 
   constructor() {
@@ -82,7 +84,8 @@ export class Daylight {
     const lit = 1 - 0.55 * num('night');
     for (const [c, k2] of [[this.u.uZenith.value, 0.6], [this.horizon, 1], [this.glow, 0.5]] as const) {
       c.lerp(A.copy(this.air.c).multiplyScalar(lit), this.air.k * k2);
-      c.lerp(A.set('#7f8c99').multiplyScalar(lit), this.gloom * 0.8);
+      c.lerp(A.set('#74818e').multiplyScalar(lit), this.gloom * 0.85);
+      c.lerp(A.set('#cdd6d8').multiplyScalar(1 - 0.4 * num('night')), this.mist * 0.94);
     }
     this.night = num('night');
     this.u.uNight.value = this.night;
@@ -90,7 +93,7 @@ export class Daylight {
     const [el, az] = [(num('elev') * Math.PI) / 180, (num('az') * Math.PI) / 180];
     this.sunDir.set(-Math.cos(az) * Math.cos(el), Math.sin(el), -Math.sin(az) * Math.cos(el));
     stage.sun.color.copy(this.sunColor);
-    stage.sun.intensity = num('sunI') * (1 - 0.68 * this.gloom);
+    stage.sun.intensity = num('sunI') * (1 - 0.68 * this.gloom) * (1 - 0.62 * this.mist);
     // Snap the light to whole steps so shadow edges don't crawl as you run.
     const sx = Math.round(focus.x / 0.5) * 0.5;
     const sz = Math.round(focus.z / 0.5) * 0.5;
@@ -103,8 +106,11 @@ export class Daylight {
     const fog = stage.scene.fog as THREE.Fog;
     fog.color.copy(this.horizon);
     fog.near = num('near');
-    fog.far = num('far') * (1 - 0.5 * this.gloom);
-    fog.near *= 1 - 0.6 * this.gloom;
+    // Rain shuts the valley in; mist does it properly.
+    fog.far = num('far') * (1 - 0.76 * this.gloom);
+    fog.near *= 1 - 0.75 * this.gloom;
+    fog.far += (40 - fog.far) * this.mist;
+    fog.near += (7 - fog.near) * this.mist;
   }
 }
 
@@ -135,5 +141,5 @@ export function farHills(tone = '#5c7a63'): { group: THREE.Group; tint: (d: Dayl
   });
   const base = new THREE.Color(tone);
   const dusk = new THREE.Color('#3b3d63');
-  return { group, tint: (d) => rows.forEach(({ m, k }) => m.color.copy(base).lerp(dusk, d.night).lerp(d.horizon, k)) };
+  return { group, tint: (d) => rows.forEach(({ m, k }) => m.color.copy(base).lerp(dusk, d.night).lerp(d.horizon, Math.max(k, d.mist, d.gloom * 0.85))) };
 }

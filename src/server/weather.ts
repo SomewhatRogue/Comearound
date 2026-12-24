@@ -4,14 +4,34 @@
  * and every dog cowers for a moment (slow and low). Clients see the flash and hear the thunder.
  */
 import { WEATHER } from '../shared/tuning';
-import type { Room } from './state';
+import { MOOD } from '../shared/valley';
+import { sayAll, type Room } from './state';
 
 export function startWeather(room: Room): void {
   room.weather = { kind: room.field.weather ?? 'clear', flashes: room.weather?.flashes ?? 0, nextFlash: room.rng.range(8, 14), fx: 0, fz: 0 };
 }
 
+const COMING = { mist: 'Mist coming down. Keep them close.', rain: 'Here comes the rain.', storm: 'Storm coming over. Hold on to them.' };
+/** On the drives, weather belongs to a stretch of the road: it comes down as the flock gets there and clears once they're through. */
+function rollOver(room: Room): void {
+  const skies = room.field.drive?.skies;
+  if (!skies || room.phase !== 'playing') return;
+  const zs = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting).map((s) => s.z).sort((a, b) => a - b);
+  if (!zs.length) return;
+  const w = room.weather;
+  const z = zs[zs.length >> 1];
+  // A little give at the edges, so a flock stood on the line doesn't flicker it.
+  const now = skies.find((k) => k.kind === w.kind && z < k.hi + 3 && z > k.lo - 3) ?? skies.find((k) => z < k.hi && z > k.lo);
+  const kind = now?.kind ?? room.field.weather ?? 'clear';
+  if (kind === w.kind) return;
+  w.kind = kind;
+  w.nextFlash = room.rng.range(4, 7);
+  sayAll(room, now ? COMING[now.kind] : "It's clearing up.");
+}
+
 export function tickWeather(room: Room, dt: number): void {
   const w = room.weather;
+  rollOver(room);
   if (w.kind !== 'storm' || room.phase !== 'playing') return;
   w.nextFlash -= dt;
   if (w.nextFlash > 0) return;

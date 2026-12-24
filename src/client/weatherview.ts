@@ -20,6 +20,8 @@ export class WeatherView {
   private storm = 0;
   private flashes = -1;
   private flashT = 0;
+  /** How bright lightning is lighting things this moment (the drives' own daylight adds it back in). */
+  flash = 0;
   private bolt: THREE.Mesh | null = null;
   private m = new THREE.Matrix4();
   private at = new THREE.Vector3();
@@ -88,9 +90,9 @@ export class WeatherView {
   }
 
   /** `y`: how high the ground is where you are (the valleys have hills). */
-  update(pub: PublicView, focus: { x: number; z: number }, dt: number, y = 0): void {
+  update(pub: PublicView, focus: { x: number; z: number }, dt: number, y = 0, snowy = false): void {
     const kind = pub.phase === 'lobby' ? 'clear' : pub.weather.kind;
-    this.snow(kind === 'snow', pub.wind, focus, y, dt);
+    this.snow(kind === 'snow' || (snowy && pub.phase !== 'lobby'), pub.wind, focus, y, dt);
     const wantRain = kind === 'rain' || kind === 'storm' ? 1 : 0;
     const wantStorm = kind === 'storm' ? 1 : 0;
     this.mix += (wantRain - this.mix) * Math.min(1, dt * 1.5);
@@ -118,6 +120,7 @@ export class WeatherView {
     const ft = 1 - this.flashT / 0.6;
     const flash = this.flashT > 0 ? (ft < 0.25 ? 2.4 * (1 - ft / 0.25) : 0) + (ft > 0.4 && ft < 0.6 ? 0.9 * Math.sin(((ft - 0.4) / 0.2) * Math.PI) : 0) : 0;
 
+    this.flash = flash;
     const bg = this.stage.scene.background as THREE.Color;
     bg.copy(target.sky);
     const fog = this.stage.scene.fog as THREE.Fog;

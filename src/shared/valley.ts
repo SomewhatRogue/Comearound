@@ -7,12 +7,27 @@
  * open into a meadow or bulge into a turnip patch. The rules, the bots, the map and the drawing all
  * read these same lines.
  */
+import type { AgilityPiece } from './agility';
 import type { Circle, FieldDef } from './field';
 
 /** What sort of country: colours, trees, what grows (client/valley/lands.ts). */
 export type Land = 'green' | 'harvest' | 'moor' | 'snow';
 /** A road straight across. A tractor stops for anyone on it. A van doesn't. */
 export interface RoadDef { z: number; w: number; kind: 'tractor' | 'van' }
+
+/** Weather that comes down while the flock is between these, and clears once they're through. */
+export interface Sky { hi: number; lo: number; kind: 'mist' | 'rain' | 'storm' }
+/**
+ * A shut gate across the way. Sheep have to wait at it. A dog runs the jumps in the strip down one
+ * side (sheep can't follow), comes out beyond, and rings the bell: then it's open for good.
+ */
+export interface ShutGate {
+  x: number; z: number; w: number;
+  /** The strip: its middle, half its width, and where it starts and ends (south to north). */
+  run: { x: number; half: number; from: number; to: number };
+  bell: { x: number; z: number };
+  gear: AgilityPiece[];
+}
 
 export interface DriveDef {
   land: Land;
@@ -23,6 +38,12 @@ export interface DriveDef {
   to: string;
   /** The Drove: what this leg adds, for the card before it. */
   fresh?: string;
+  /** The Drove goes in waves: a rough stretch, then a quiet one. */
+  mood?: 'quiet' | 'rough';
+  skies?: Sky[];
+  gate?: ShutGate;
+  /** Walls inside the corridor, solid to everybody (either side of a shut gate). */
+  walls?: Seg[];
   /** The west and east edges: [z, x], z falling (south to north). */
   left: [number, number][];
   right: [number, number][];
@@ -82,7 +103,7 @@ export const STRAYS: Omit<CastSheep, 'id'>[] = [
 export const castOf = (id: number): CastSheep | undefined => CAST[id - 1] ?? (STRAYS[id - STRAY_ID] ? { id, ...STRAYS[id - STRAY_ID] } : undefined);
 
 /** What a named sheep is up to, for the bubble over its head (SheepPub.mood). */
-export const MOOD = { none: 0, racing: 1, bolting: 2, eating: 3, sneaking: 4, following: 5, waiting: 6, carried: 7, bumped: 8 } as const;
+export const MOOD = { none: 0, racing: 1, bolting: 2, eating: 3, sneaking: 4, following: 5, waiting: 6, carried: 7, bumped: 8, swept: 9 } as const;
 
 /** An edge's x at this z. */
 function along(line: [number, number][], z: number): number {
@@ -104,6 +125,8 @@ export function inside(d: DriveDef, x: number, z: number): number {
 }
 
 type Seg = { ax: number; az: number; bx: number; bz: number };
+/** The shut gate itself, as a wall. */
+export const gateSeg = (g: ShutGate): Seg => ({ ax: g.x - g.w / 2, az: g.z, bx: g.x + g.w / 2, bz: g.z });
 const segCache = new WeakMap<DriveDef, Seg[]>();
 /** Both edges as wall segments. */
 export function edgeSegs(d: DriveDef): Seg[] {

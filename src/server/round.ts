@@ -6,6 +6,7 @@
  * herding (a settled flock, soft feet, few barks: calm.ts) + the goat, if you managed to pen it.
  */
 import { COURSES, VERSUS_POOL, fieldById, inPen, type FieldDef } from '../shared/field';
+import { startGate } from './gate';
 import { DROVE_MAX, isRoute, legId, needFor } from '../shared/route';
 import type { FieldScore, Mode } from '../shared/protocol';
 import { HAZARD, SCORE } from '../shared/tuning';
@@ -18,7 +19,7 @@ import { noteArrivals, rollCall } from './cast';
 import { startFoxes } from './fox';
 import { startTraffic } from './traffic';
 import { startWeather } from './weather';
-import { activeDogs, type Room } from './state';
+import { activeDogs, sayAll, type Room } from './state';
 import { calmScore, freshCalm, sampleCalm } from './calm';
 
 /** The intro: long enough for the camera tour (pen, sheep, your dog). */
@@ -26,6 +27,8 @@ export const INTRO_SEC = 6;
 export const CARD_SEC = 6;
 /** Between legs of The Drove: long enough to read what's coming (and to build it, on a slow phone). */
 export const REST_SEC = 9;
+/** Extra seconds when time runs out with enough of them on the green (The Drove). */
+const LAST_CALL_SEC = 20;
 
 export function startRun(room: Room, mode: Mode): void {
   room.mode = mode;
@@ -56,6 +59,8 @@ export function startField(room: Room): void {
   startWeather(room);
   startTraffic(room);
   startFoxes(room);
+  startGate(room);
+  room.lastCall = false;
   room.holdFor = [0, 0];
   room.closedPens = [];
   room.doneAt = [null, null];
@@ -132,6 +137,15 @@ export function tickRound(room: Room, dt: number): void {
       room.doneAt[i] = Math.max(0, room.timeLeft);
       // Versus: the other team plays on. Tell everyone who's in.
       if (room.mode === 'versus') for (const d of activeDogs(room)) room.emit(d.id, { kind: 'toast', text: d.team === i ? 'All yours are in! Hold the gate, or go make mischief.' : 'They have all theirs in. Hurry!' });
+    }
+  }
+  // The Drove: out of time, but enough of them are on the green. One last go at the gate.
+  if (room.timeLeft <= 0 && !room.lastCall && room.course === 'drove' && room.mode === 'trials') {
+    const home = tally(room, null).penned;
+    const near = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting && s.z < -66).length;
+    if (home < needFor(room.fieldIdx) && near >= needFor(room.fieldIdx)) {
+      [room.lastCall, room.timeLeft] = [true, LAST_CALL_SEC];
+      sayAll(room, "They're shutting the gate! Last call, get them in!");
     }
   }
   if (teams.every((t) => room.doneAt[t ?? 0] !== null) || room.timeLeft <= 0) endField(room);

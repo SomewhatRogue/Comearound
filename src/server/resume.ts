@@ -38,6 +38,8 @@ export interface RoomSave {
   /** `id` and `mood` came later: older saves go by position in the list. */
   sheep: { id?: number; mood?: number; x: number; z: number; rot: number; team: 0 | 1 | null; lost: boolean }[];
   goats: { x: number; z: number }[];
+  /** The gate across the way was still shut. */
+  shut?: boolean;
 }
 
 /** Saves older than this aren't resumed: the friends have moved on. */
@@ -54,6 +56,7 @@ export function saveRoom(room: Room): RoomSave | null {
     dogs: [...room.dogs.values()].map((d) => ({ id: d.id, token: d.token, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: !!d.bot || d.token.startsWith('bot-'), spectator: d.spectator })),
     sheep: room.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: room.goats.map((g) => ({ x: g.x, z: g.z })),
+    shut: room.shut,
   };
 }
 
@@ -69,6 +72,7 @@ export function saveFromView(pub: PublicView, me: string, myToken: string): Room
     dogs: pub.dogs.map((d) => ({ id: d.id, token: d.id === me ? myToken : d.bot ? `bot-${d.id}` : `back-${d.id}`, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: d.bot, spectator: d.spectator })),
     sheep: pub.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: pub.goats.map((g) => ({ x: g.x, z: g.z })),
+    shut: !!pub.shut,
   };
 }
 
@@ -120,6 +124,7 @@ export function restoreRoom(room: Resumable, save: RoomSave, connected: string[]
   if (room.sheep.length === save.sheep.length) save.sheep.forEach((s, i) => Object.assign(room.sheep[i], { x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost, wx: s.x, wz: s.z }));
   if (room.goats.length === save.goats.length) save.goats.forEach((g, i) => Object.assign(room.goats[i], { x: g.x, z: g.z, wx: g.x, wz: g.z }));
   room.phase = save.phase;
+  if (save.shut === false) room.shut = false;
   room.timeLeft = save.timeLeft;
   // Bots back at work, flanking as before.
   for (const team of [0, 1] as const) {

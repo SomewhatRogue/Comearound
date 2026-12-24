@@ -32,9 +32,13 @@ export class SoundDirector {
 
   private engineCd: number[] = [];
   private honks: number[] = [];
+  private shut = false;
   private foxMood = new Map<number, string>();
   /** The drives: tractors, vans and foxes, louder the nearer they are. */
   private drive(pub: PublicView, self: { x: number; z: number }, dt: number): void {
+    // The gate: a bell, wherever you are (it's what you're all waiting for).
+    if (this.shut && !pub.shut && pub.phase === 'playing') sfx.gate();
+    this.shut = !!pub.shut;
     if (pub.phase !== 'playing') return void ([this.honks, this.engineCd] = [[], []], this.foxMood.clear());
     (pub.traffic ?? []).forEach((t, i) => {
       const van = t.kind === 'van';

@@ -2,7 +2,7 @@
  * Shared collision helpers: field fence, pen fences (with their gate gaps), obstacles.
  * Everything is a circle pushed out of walls and other circles. Cheap, stable, good enough.
  */
-import { edgeSegs, leftAt, rightAt } from '../shared/valley';
+import { edgeSegs, gateSeg, leftAt, rightAt } from '../shared/valley';
 import { gapFor, jumpableHalf, penWalls, pondSdf, waterSegments, type FieldDef, type Pen } from '../shared/field';
 
 type Wall = { ax: number; az: number; bx: number; bz: number };
@@ -81,6 +81,8 @@ export interface CollideOpts {
   closed?: Pen[];
   /** Dogs hop low fences (and walk through table skirts); sheep and goats can't. Tunnel sides stop everyone. */
   hop?: boolean;
+  /** The gate across the way is shut (drive.gate). */
+  shut?: boolean;
 }
 
 /** Push a circle at (x, z) with radius r out of everything solid. Returns the corrected position. */
@@ -106,6 +108,8 @@ export function collide(f: FieldDef, x: number, z: number, r: number, opts: Coll
   // The valley's walls and hedges: solid to everyone (with a backstop, so nobody ends up on the hillside).
   if (f.drive) {
     for (const w of edgeSegs(f.drive)) if (Math.min(w.az, w.bz) - 2 < z && Math.max(w.az, w.bz) + 2 > z) [x, z] = pushOff(w, 0.25, x, z, r, opts.from);
+    for (const w of f.drive.walls ?? []) if (Math.min(w.az, w.bz) - 2 < z && Math.max(w.az, w.bz) + 2 > z) [x, z] = pushOff(w, 0.25, x, z, r, opts.from);
+    if (opts.shut && f.drive.gate) [x, z] = pushOff(gateSeg(f.drive.gate), 0.12, x, z, r, opts.from);
     x = Math.max(leftAt(f.drive, z) + r, Math.min(rightAt(f.drive, z) - r, x));
   }
   if (!opts.gateShut) for (const p of opts.closed ?? []) for (const w of gateLine(p)) [x, z] = pushOff(w, 0, x, z, r, opts.from);

@@ -135,10 +135,12 @@ export interface PublicView {
   /** The direction the wind blows toward (unit x, z) and its strength 0..1. */
   wind: { x: number; z: number; s: number };
   /** Weather, and a counter that ticks up on every lightning strike (with where it struck). */
-  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow'; flashes: number; fx: number; fz: number };
+  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow' | 'mist'; flashes: number; fx: number; fz: number };
   /** What's on a long drive's roads: where, which way it's going, waiting for sheep, and honks so far. */
   traffic?: VehiclePub[];
   foxes?: FoxPub[];
+  /** The gate across the way is still shut. */
+  shut?: boolean;
   /** Scores per field so far this run; filled in as each field ends. */
   fieldScores: FieldScore[][];
   /** Best runs in this room (and, for solo, this browser keeps its own). */

@@ -8,7 +8,7 @@ import type { FieldDef } from '../../shared/field';
 import type { PublicView } from '../../shared/protocol';
 import { Rng } from '../../shared/rng';
 import { edgeSegs, inside, trackAt } from '../../shared/valley';
-import { mat, rockMesh, hayMesh } from '../models';
+import { flatten, mat, rockMesh, hayMesh } from '../models';
 import { lowFences } from '../lowfence';
 import { WaterFx, streamWaterMaterial } from '../water';
 import { Wildlife } from '../wildlife';
@@ -18,6 +18,7 @@ import type { Stage } from '../scene';
 import { FEET, MAP, flowers, grass, grassUniforms, groundMaps, type GroundMaps } from './grass';
 import { bramble } from '../hazardsview';
 import { WATER_Y, groundAt, groundLook, noise, riverDist, roadDist, walkAt } from './ground';
+import { Gateway, fordMarks } from './gateway';
 import { LANDS, type LandLook } from './lands';
 import { hedgerows } from './hedges';
 import { dryStone, plant, seeThrough, type TreeKind, type TreeSpot } from './kit';
@@ -42,6 +43,7 @@ export class ValleyView {
   private smoke: { m: THREE.InstancedMesh; from: THREE.Vector3[] };
   private exhaust: THREE.InstancedMesh;
   private flies: THREE.Points;
+  private gate: Gateway | null;
   private flags: THREE.InstancedMesh;
   private flagAt: { p: THREE.Vector3; turn: number; ph: number }[] = [];
   private blades: THREE.Mesh;
@@ -66,15 +68,19 @@ export class ValleyView {
     g.add(plant(spots));
     this.places = buildPlaces(f);
     g.add(this.places.solid, this.places.glass, this.places.signs);
-    g.add(lowFences(f, (x, z) => groundAt(f, x, z)));
+    const bits = lowFences(f, (x, z) => groundAt(f, x, z));
+    g.add(fordMarks(f));
+    this.gate = f.drive!.gate ? new Gateway(f) : null;
+    if (this.gate) g.add(this.gate.group);
     for (const o of f.obstacles) {
       if (o.kind !== 'rock' && o.kind !== 'hay' && o.kind !== 'bramble') continue;
       const m = o.kind === 'rock' ? rockMesh(o.r) : o.kind === 'hay' ? hayMesh(o.r) : bramble(0, 0, o.r, rng);
       m.position.x += o.x;
       m.position.z += o.z;
       m.position.y += groundAt(f, o.x, o.z) - 0.03;
-      g.add(m);
+      bits.add(m);
     }
+    g.add(flatten(bits));
     // The mill on the hill, sails turning.
     const own = f.drive!.look;
     const [mx, mz] = own ? [own % 2 ? 52 : -52, -40 + (own % 67)] : [52, -28];
@@ -112,6 +118,7 @@ export class ValleyView {
 
   /** Done with: hand back everything it holds. */
   dispose(): void {
+    this.gate?.dispose();
     this.maps.look.dispose();
     this.maps.height.dispose();
     this.group.traverse((o) => {
@@ -204,15 +211,23 @@ export class ValleyView {
       base.call(m, sh, r);
       sh.uniforms.uTime = windUniforms.uTime;
       sh.uniforms.uSky = this.skyTint;
+      sh.uniforms.uFlow = { value: s.current ? s.current * 1.5 : 0.55 };
+      const ford = s.bridges.find((q) => q.ford);
+      sh.uniforms.uFord = { value: new THREE.Vector2(ford?.x ?? 0, ford ? ford.w / 2 : -9) };
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
-          uniform float uTime; uniform vec3 uSky;
+          uniform float uTime, uFlow; uniform vec2 uFord; uniform vec3 uSky;
           float wH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
           float wN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wH(i), wH(i + vec2(1, 0)), f.x), mix(wH(i + vec2(0, 1)), wH(i + vec2(1, 1)), f.x), f.y); }`)
         .replace('#include <color_fragment>', `#include <color_fragment>
-          vec2 fl = vCbWorld.xz * vec2(0.55, 2.6) - vec2(uTime * 0.55, 0.0);
+          vec2 fl = vCbWorld.xz * vec2(0.55, 2.6) - vec2(uTime * uFlow, 0.0);
           float st = smoothstep(0.64, 0.86, wN(fl) * 0.65 + wN(fl * 2.3 + 7.0) * 0.35);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uSky, 0.12) + (uSky * 0.4 + 0.1) * st;`);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uSky, 0.12) + (uSky * 0.4 + 0.1) * st;
+          // The ford: pale, thin water over shingle, broken up into riffles.
+          float fk = 1.0 - smoothstep(uFord.y - 0.9, uFord.y + 0.5, abs(vCbWorld.x - uFord.x));
+          float rf = smoothstep(0.52, 0.7, wN(vCbWorld.xz * vec2(1.6, 4.2) - vec2(uTime * uFlow * 2.2, 0.0)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.76, 0.74) + rf * 0.35, fk * 0.7);
+          diffuseColor.a *= 1.0 - 0.38 * fk * (1.0 - rf);`);
     };
     m.customProgramCacheKey = () => 'cb-valley-water';
     const w = new THREE.Mesh(g, m);
@@ -226,14 +241,15 @@ export class ValleyView {
     const f = this.f;
     const d = f.drive!;
     const lines: { ax: number; az: number; bx: number; bz: number }[] = [];
-    for (const s of edgeSegs(d)) {
+    const inner = d.walls ?? [];
+    for (const s of [...edgeSegs(d), ...inner]) {
       const len = Math.hypot(s.bx - s.ax, s.bz - s.az);
       const n = Math.max(1, Math.round(len / 1.6));
       for (let i = 0; i < n; i++) {
         const [t0, t1] = [i / n, (i + 1) / n];
         const q = { ax: s.ax + (s.bx - s.ax) * t0, az: s.az + (s.bz - s.az) * t0, bx: s.ax + (s.bx - s.ax) * t1, bz: s.az + (s.bz - s.az) * t1 };
         const [mx, mz] = [(q.ax + q.bx) / 2, (q.az + q.bz) / 2];
-        if (riverDist(f, mx, mz) < 1.4 || roadDist(d, mz) < 2.5 || this.hedged(mz)) continue;
+        if (riverDist(f, mx, mz) < 1.4 || roadDist(d, mz) < 2.5 || (this.hedged(mz) && !inner.includes(s))) continue;
         lines.push(q);
       }
     }
@@ -350,6 +366,8 @@ export class ValleyView {
    * `feet`: every dog and sheep on screen, for the grass to part round.
    */
   update(stage: Stage, pub: PublicView, you: { x: number; z: number } | null, look: { x: number; z: number }, day: number, time: number, dt: number, feet: { x: number; z: number; r: number }[]): void {
+    this.day.mist += (Number(pub.weather.kind === 'mist') - this.day.mist) * Math.min(1, dt * 0.55);
+    this.gate?.update(!!pub.shut, time, dt, you);
     this.day.gloom += ((pub.weather.kind === 'storm' ? 1 : pub.weather.kind === 'rain' ? 0.7 : 0) - this.day.gloom) * Math.min(1, dt * 0.8);
     advanceAir(dt, pub.wind);
     windUniforms.uTime.value = time;

@@ -34,6 +34,7 @@ export function publicView(room: Room): PublicView {
     wind: { x: r2(room.wind.x), z: r2(room.wind.z), s: r2(room.wind.s) },
     ...(room.traffic.length ? { traffic: room.traffic.map((t) => ({ kind: t.kind, z: t.z, x: r2(t.x), dir: t.dir, stopped: t.stopped, honks: t.honks })) } : {}),
     ...(room.foxes.length ? { foxes: room.foxes.map((f) => ({ id: f.id, x: r2(f.x), z: r2(f.z), rot: r2(f.rot), mood: f.mood })) } : {}),
+    ...(room.shut ? { shut: true } : {}),
     fieldScores: room.fieldScores,
     leaderboard: room.leaderboard,
   };

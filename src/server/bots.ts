@@ -9,9 +9,10 @@
  */
 import { bridgeEnds, crossesWater, gateOf, inPen, pondSdf, type FieldDef, type Pen } from '../shared/field';
 import { MOOD, castOf, inside, nextWay } from '../shared/valley';
-import { DOG, SHEEP } from '../shared/tuning';
+import { DOG, GATE, SHEEP } from '../shared/tuning';
 import { bark } from './dogs';
 import { away, isPenned } from './flock';
+import { atGate } from './gate';
 import { vanDue } from './traffic';
 import { activeDogs, type Dog, type Room, type Sheep } from './state';
 
@@ -93,11 +94,14 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   // never counts as part of the flock, unless she's been left behind, and then one bot goes back.
   const lamb = room.field.drive ? open.find((s) => castOf(s.id)?.habit === 'lamb') : undefined;
   const flock = lamb ? open.filter((s) => s !== lamb) : open;
-  const fetcher = lamb ? fetcherOf(room, lamb, flock, mates.filter((o) => o !== keeper)) : undefined;
+  // The gate's shut and they're all stood at it: one goes round to open it (giving you the chance first).
+  const runner = runnerOf(room, mates);
+  if (runner === d) return runJumps(room, d);
+  const fetcher = lamb ? fetcherOf(room, lamb, flock, mates.filter((o) => o !== keeper && o !== runner)) : undefined;
   if (lamb && fetcher === d) return lead(room, d, lamb, flock, g);
 
   const byColour = room.field.sort ? [0, 1].map((t) => groupsOf(open.filter((s) => s.team === t))).flat().sort((a, z) => z.sheep.length - a.sheep.length) : groupsOf(flock);
-  const groups = assign(byColour, mates.filter((o) => o !== keeper && o !== fetcher));
+  const groups = assign(byColour, mates.filter((o) => o !== keeper && o !== fetcher && o !== runner));
   const mineG = groups.find((gr) => gr.dogs.includes(d));
   if (!mineG) {
     // Spare: hang back wide behind the biggest group, crouched.
@@ -116,6 +120,12 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   // The post van's about due, and they're not on the road yet: lie down and let it go by.
   const road = room.field.drive?.roads.find((r) => r.kind === 'van' && c.z > r.z && c.z - r.z < spread + 9);
   if (road && vanDue(room, road.z) && !mineG.sheep.some((s) => Math.abs(s.z - road.z) < 3.2)) return void (d.wantCrouch = true);
+  // Stood at a shut gate: settle behind them and mind them.
+  if (atGate(room, c.z)) {
+    const [hx, hz] = behind(room.field, c, [0, -1], spread + 4.5, flank * 5);
+    if (flankTo(d, hx, hz, c, spread + 4.5, false), Math.hypot(hx - d.x, hz - d.z) < 1.4) [d.dx, d.dz, d.wantCrouch] = [0, 0, true];
+    return;
+  }
   // The Long Drive: along the valley a stretch at a time, then into the fold.
   const next = room.field.drive ? nextWay(room.field.drive, c.z) : null;
   const target = viaBridge(room.field, c, next ?? approach(myPen, c));
@@ -153,6 +163,30 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
     bark(room, d);
     b.barkCd = 10;
   }
+}
+
+/** Who's going round to open the gate: whoever's nearest the jumps, once the flock's been stood there a bit. */
+function runnerOf(room: Room, bots: Dog[]): Dog | undefined {
+  const g = room.shut ? room.field.drive?.gate : undefined;
+  const you = activeDogs(room).some((o) => !o.bot && !o.auto && o.connected);
+  const due = !!g && room.waitT > (you ? GATE.botAfterYou : GATE.botAfter);
+  const who = due ? bots.find((o) => (o.bot ?? o.auto)!.running) ?? nearestTo(bots, g.run.x, g.run.from) : undefined;
+  for (const o of bots) (o.bot ?? o.auto)!.running = o === who;
+  return who;
+}
+
+/** Over the jumps, out the far end, and back to the bell. */
+function runJumps(room: Room, d: Dog): void {
+  const { run, bell } = room.field.drive!.gate!;
+  const side = Math.sign(bell.x - run.x);
+  const across = (d.x - run.x) * side;
+  // Through, and round the end of the strip's wall to the bell.
+  if (d.z < bell.z + 0.6 && across > run.half + 0.9) steerTo(d, bell.x, bell.z);
+  else if (d.z < run.to - 0.7) steerTo(d, run.x + side * (run.half + 1.7), run.to - 1.5);
+  else if (across > run.half || d.z > run.from + 2.4) steerTo(d, run.x, run.from + 1.9);
+  // In the strip: get on the middle line, then straight up it.
+  else if (Math.abs(across) > 0.4) steerTo(d, run.x, d.z - 0.5);
+  else steerTo(d, run.x, run.to - 1.6);
 }
 
 /** Which bot is seeing to Button: nobody while she's with the flock or a player, else the nearest (who then finishes the job). */
@@ -369,7 +403,8 @@ function viaBridge(f: FieldDef, c: P, target: P): P {
   let best: { score: number; go: P } | null = null;
   for (const s of f.streams) {
     for (const br of s.bridges) {
-      const e = bridgeEnds(s, br);
+      // A ford: in at the top of it, because you come out further down.
+      const e = bridgeEnds(s, br.ford ? { ...br, x: br.x - Math.sign(s.current ?? 0) * 3 } : br);
       // Which end is on our bank?
       const [near, far] = crossesWater(f, c, e.a) ? [e.b, e.a] : [e.a, e.b];
       if (crossesWater(f, c, near)) continue;

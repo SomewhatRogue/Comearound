@@ -21,8 +21,12 @@ export interface Pen extends Box {
 }
 /** Solid things. Brambles also frighten sheep that get close. Ponds are water: dogs can wade them. */
 export interface Obstacle { kind: 'tree' | 'rock' | 'pond' | 'hay' | 'bramble' | 'windmill'; x: number; z: number; r: number }
-/** A stream: a line of water sheep and goats won't cross except at a bridge. Dogs wade it, slowly. */
-export interface Stream { pts: [number, number][]; w: number; bridges: { x: number; z: number; w: number }[] }
+/**
+ * A stream: a line of water sheep and goats won't cross except at a bridge. Dogs wade it, slowly.
+ * A `ford` is a wide shallow place instead of a bridge. `current`: metres a second it carries you
+ * (positive: toward +x); a sheep who drifts off the ford is swept away downstream (server/river.ts).
+ */
+export interface Stream { pts: [number, number][]; w: number; bridges: { x: number; z: number; w: number; ford?: boolean }[]; current?: number }
 /** Something low lying across the field that sheep and goats have to go round and dogs jump:
  * a low (or half broken) fence, a fallen log, or a low dry-stone wall. */
 /**
@@ -172,6 +176,21 @@ export function pondSdf(f: FieldDef, x: number, z: number): number {
 export function inWater(f: FieldDef, x: number, z: number, pad = 0): boolean {
   if (pondSdf(f, x, z) < pad) return true;
   return (f.streams ?? []).some((s) => waterSegments(s).some((q) => distToSeg(x, z, q) < s.w / 2 + pad));
+}
+
+/** Which way the water carries you here, metres a second (null: on dry land, or it's still). */
+export function currentAt(f: FieldDef, x: number, z: number): { x: number; z: number } | null {
+  for (const s of f.streams ?? []) {
+    if (!s.current) continue;
+    for (let i = 0; i < s.pts.length - 1; i++) {
+      const [ax, az] = s.pts[i];
+      const [bx, bz] = s.pts[i + 1];
+      if (distToSeg(x, z, { ax, az, bx, bz }) > s.w / 2) continue;
+      const l = Math.hypot(bx - ax, bz - az) || 1;
+      return { x: ((bx - ax) / l) * s.current, z: ((bz - az) / l) * s.current };
+    }
+  }
+  return null;
 }
 
 export function inMud(f: FieldDef, x: number, z: number): boolean {

@@ -21,7 +21,7 @@ const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.h
 export function tickFoxes(room: Room, dt: number): void {
   if (!room.foxes.length) return;
   const dogs = [...room.dogs.values()].filter((d) => !d.spectator);
-  const out = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting && !isPenned(room.field, s));
+  const out = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting && s.mood !== MOOD.swept && !isPenned(room.field, s));
   const alone = (s: Sheep) => Math.min(99, ...dogs.map((d) => gap(d, s)));
   for (const f of room.foxes) {
     f.t = Math.max(0, f.t - dt);

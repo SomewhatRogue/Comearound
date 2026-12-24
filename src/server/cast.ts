@@ -89,10 +89,10 @@ export function habit(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: nu
       break;
     case 'greedy': {
       q.speed = 0.85;
-      const at = drive.tasty.findIndex((t) => Math.hypot(t.x - s.x, t.z - s.z) < t.r + 11);
+      const at = drive.tasty.findIndex((t, i) => !((s.full ?? 0) & (1 << i)) && Math.hypot(t.x - s.x, t.z - s.z) < t.r + 11);
       const patch = drive.tasty[at];
       // Left alone she eats her fill of a patch, then moves on; a push gets her going sooner.
-      if (!patch || s.startle > 0.3 || s.full === at) break;
+      if (!patch || s.startle > 0.3) break;
       const d = Math.hypot(patch.x - s.x, patch.z - s.z);
       if (d > patch.r * 0.6) [q.ax, q.az] = toward(s, patch.x, patch.z, 2.1);
       else {
@@ -101,7 +101,7 @@ export function habit(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: nu
         q.company = 0.1;
         count(dt);
         s.fed = (s.fed ?? 0) + dt;
-        if (s.fed > FILL) [s.full, s.fed] = [at, 0];
+        if (s.fed > FILL) [s.full, s.fed] = [(s.full ?? 0) | (1 << at), 0];
         [s.mood, s.quirkT] = [MOOD.eating, 0.5];
       }
       break;

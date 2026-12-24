@@ -106,7 +106,7 @@ export class DriveHud {
     let top = Math.max(150, Math.min(H - (document.body.classList.contains('touch') ? 190 : 100), (0.5 - Math.max(-1, Math.min(1, y)) * 0.5) * H));
     if (near && !near.hidden && Math.abs(parseFloat(near.style.top) - top) < 38) top = parseFloat(near.style.top) - 38;
     el.style.top = `${top}px`;
-    el.style.left = side === 1 ? '8px' : side === 2 ? `${W - 8}px` : `${Math.max(100, Math.min(W - 100, (0.5 + Math.max(-1, Math.min(1, x)) * 0.5) * W))}px`;
+    el.style.left = side === 1 ? '8px' : side === 2 ? `${W - 8}px`   : `${Math.max(100, Math.min(W - (y < -0.98 && document.body.classList.contains('touch') ? (W > H ? 300 : 210) : 100), (0.5 + Math.max(-1, Math.min(1, x)) * 0.5) * W))}px`;
     el.style.translate = `${side === 1 ? 0 : side === 2 ? -100 : -50}% -50%`;
   }
 
@@ -144,7 +144,8 @@ export class DriveHud {
       if (el.textContent !== t) el.textContent = t;
       const y = i === 0 ? H - (touch ? 150 : 62) : (0.5 - (q.y / q.n) * 0.5) * H;
       const x = i === 0 ? (0.5 + (q.x / q.n) * 0.5) * W : i === 1 ? 10 : W - 10;
-      el.style.left = `${Math.max(90, Math.min(W - 90, x))}px`;
+      // Clear of the Sprint and Sneak buttons on a phone.
+      el.style.left = `${Math.max(90, Math.min(W - (touch && i === 0 ? (W > H ? 300 : 210) : 90), x))}px`;
       if (i === 1) el.style.left = '8px';
       if (i === 2) el.style.left = `${W - 8}px`;
       el.style.translate = i === 0 ? '-50% 0' : i === 1 ? '0 -50%' : '-100% -50%';

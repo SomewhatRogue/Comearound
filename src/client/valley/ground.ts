@@ -85,15 +85,21 @@ export function groundAt(f: FieldDef, x: number, z: number): number {
   if (z < -128) h += Math.min(40, (-128 - z) * 0.16) * (0.6 + 0.8 * noise(x * 0.018, z * 0.018));
   if (z > 122) h += Math.min(18, (z - 122) * 0.3);
   // The river's bed and banks.
-  if (rd < 2.2) h = h * smooth(-0.2, 2.2, rd) + -0.62 * (1 - smooth(-1.7, 0.5, rd));
+  if (rd < 2.2) h = h * smooth(-0.2, 2.2, rd) + (-0.62 + 0.36 * fordAt(f, x)) * (1 - smooth(-1.7, 0.5, rd));
   return h;
+}
+
+/** In line with a ford, where the river's bed comes up (0 to 1). */
+export function fordAt(f: FieldDef, x: number): number {
+  const b = f.streams?.[0]?.bridges[0];
+  return b?.ford ? smooth(b.w / 2 + 1, b.w / 2 - 0.8, Math.abs(x - b.x)) : 0;
 }
 
 /** The hump of the stone bridge, over the water (null off the bridge). */
 export function bridgeAt(f: FieldDef, x: number, z: number): number | null {
   const s = f.streams?.[0];
   const b = s?.bridges[0];
-  if (!s || !b || Math.abs(x - b.x) > b.w / 2 + 0.1) return null;
+  if (!s || !b || b.ford || Math.abs(x - b.x) > b.w / 2 + 0.1) return null;
   const half = s.w / 2 + 2;
   const t = (z - b.z) / half;
   return Math.abs(t) > 1 ? null : 0.06 + 0.72 * Math.cos((t * Math.PI) / 2) ** 1.4;
@@ -109,6 +115,7 @@ const C = (h: string) => new THREE.Color(h);
 const SHORE = C('#a89a72');
 const BED = C('#5c6b58');
 const MUD = C('#5c4530');
+const SAND = C('#d3b98a');
 /** How big the hillside fields are, and how far they're turned. */
 export const FIELD = { w: 25, d: 19, a: 0.32 };
 /** Which hillside field this is (whole numbers of u and v are its hedges). Each column is shifted, like bricks. */
@@ -196,11 +203,18 @@ export function groundLook(f: FieldDef, x: number, z: number, out: THREE.Color):
   const fold = 1 - smooth(-0.3, 0.5, pd);
   out.lerp(L.lane, fold * 0.8);
   grass *= 1 - fold * 0.92;
+  // The strip of jumps beside a shut gate: sand, raked.
+  const run = d.gate?.run;
+  if (run && z < run.from + 1.5 && z > run.to - 1.5) {
+    const k = (1 - smooth(run.half - 0.5, run.half, Math.abs(x - run.x))) * smooth(run.to - 1.2, run.to - 0.2, z) * smooth(run.from + 1.2, run.from + 0.2, z);
+    out.lerp(SAND, k * 0.85);
+    grass *= 1 - k * 0.95;
+  }
   // River: shingle at the edge, weed on the bed.
   const rd = riverDist(f, x, z);
   if (rd < 2) {
     out.lerp(SHORE, (1 - smooth(0.2, 1.5, rd + fine * 0.6)) * 0.95);
-    out.lerp(BED, 1 - smooth(-1.3, -0.1, rd));
+    out.lerp(BED, (1 - smooth(-1.3, -0.1, rd)) * (1 - 0.85 * fordAt(f, x)));
     grass *= smooth(0.5, 1.7, rd + fine * 0.5);
   }
   out.multiplyScalar(0.94 + 0.12 * fine);

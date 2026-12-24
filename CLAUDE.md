@@ -30,6 +30,9 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
   flock, goat, dog or bot behaviour. `scripts/trace.ts <field> <seed>` prints one run as text.
 - **The Long Drive** (v2, branch `long-drive`): read `docs/features/long-drive.md`. `scripts/drive-trace.ts 8`
   is its bench, `scripts/drive-shots.cjs` its pictures.
+- **Generated roads and The Drove**: read `docs/features/the-drove.md`. `scripts/road-bench.ts harvest|moor|snow|drove [runs]`
+  is their bench, `ROADS='harvest:11:0@gate+run,drove:7:3@sky' node scripts/road-shots.cjs` their pictures (build first).
+  A leg is built from its id by `route.ts`: change the builder and every road changes, so rerun the tests.
 - **Menus:** the signpost is `home.ts` + `home.css`, its sheets `hub.ts`, the dog creator `creator.ts`.
   Pictures: solo build, then `SIZE=phone|wide|desk SHOTS='home,dog>[data-v="dog"]' node scripts/menu-shots.cjs`.
   Look at all three sizes, and run `node scripts/swipe-check.cjs` (page-wide swipes are blocked unless

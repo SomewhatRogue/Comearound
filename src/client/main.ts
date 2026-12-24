@@ -2,10 +2,10 @@
  * Client entry: joins the room in the URL (or makes one), predicts your own dog's movement,
  * draws the field, and exposes text state for tests (window.__GAME_STATE__, render_game_to_text).
  */
-import { fieldById, inMud, inWater, nearLowFence, type FieldDef } from '../shared/field';
+import { currentAt, fieldById, inMud, inWater, nearLowFence, type FieldDef } from '../shared/field';
 import { BREEDS, COLLARS, DEFAULT_COAT, barkPitch, coatsFor } from '../shared/looks';
 import type { DogPub, Look, PublicView } from '../shared/protocol';
-import { DOG, HAZARD } from '../shared/tuning';
+import { DOG, HAZARD, RIVER } from '../shared/tuning';
 import { collide } from '../server/physics';
 import { Entities } from './entities';
 import { Hud } from './hud';
@@ -217,6 +217,7 @@ entities.onSheepSay = (id, mood, at) => {
   if (mood === MOOD.bolting) sfx.baa(1, 1.5);
   if (mood === MOOD.following) sfx.baa(0.6, 1.9);
   if (mood === MOOD.sneaking) sfx.baa(0.4, 1.1);
+  if (mood === MOOD.swept) (sfx.baa(1, 1.35), sfx.splosh());
   void id;
 };
 entities.onBleat = (at) => sounds.bleat(Math.hypot(at.x - predicted.x, at.z - predicted.z));
@@ -340,7 +341,9 @@ function driveFrame(pub: PublicView, field: FieldDef, focus: { x: number; z: num
     }
   } else [restAt, readied] = [0, -1];
   v.update(stage, pub, predicted, focus, w.__day as number ?? day, now / 1000, dt, entities.feet());
-  entities.tidyTags();
+  stage.hemi.intensity += weather.flash * 1.6;
+  stage.sun.intensity += weather.flash * 0.8;
+  entities.tidyTags(pub.weather.kind === 'mist' ? 22 : 46);
   v.ripples(dt, pub.dogs.map((d) => [d.id, entities.pos.get(d.id) ?? d] as [string, { x: number; z: number }]), focus);
 }
 let lastLeft = VALLEY.timeLimit;
@@ -385,11 +388,13 @@ function frame(now: number) {
       const from = { x: predicted.x, z: predicted.z };
       predicted.x += (input.dx / len) * speed * k * dt;
       predicted.z += (input.dz / len) * speed * k * dt;
-      [predicted.x, predicted.z] = collide(field, predicted.x, predicted.z, DOG.radius, { from, gateShut: pub.mode === 'versus' && pub.phase !== 'lobby', water: false, hop: true });
+      [predicted.x, predicted.z] = collide(field, predicted.x, predicted.z, DOG.radius, { from, gateShut: pub.mode === 'versus' && pub.phase !== 'lobby', water: false, hop: true, shut: pub.shut });
       predicted.rot = Math.atan2(input.dx, input.dz);
       if (sprinting) fitness.ran(Math.hypot(predicted.x - from.x, predicted.z - from.z));
       idleFor = 0;
     } else idleFor += dt;
+    const flow = pub.phase === 'playing' ? currentAt(field, predicted.x, predicted.z) : null;
+    if (flow) [predicted.x, predicted.z] = [predicted.x + flow.x * RIVER.dog * dt, predicted.z + flow.z * RIVER.dog * dt];
     const err = Math.hypot(predicted.x - me.x, predicted.z - me.z);
     const pull = err > 2.5 || !canMove ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
     predicted.x += (me.x - predicted.x) * pull;
@@ -407,7 +412,7 @@ function frame(now: number) {
     const close = pub.phase === 'lobby' && idleFor > 1.2;
     if (!noLoop && !drive) followCamera(stage, focus.x, focus.z, dt, close, !!touring);
     frameFree(null, dt);
-    weather.update(pub, focus, dt, drive ? groundAt(field, focus.x, focus.z) : 0);
+    weather.update(pub, focus, dt, drive ? groundAt(field, focus.x, focus.z) : 0, field.drive?.land === 'snow');
     if (drive) driveFrame(pub, field, focus, now, dt);
     driveHud.update(pub, drive ? field : null, (id) => entities.sheepPos.get(id), stage.camera, now);
     hud.place = driveHud.place;

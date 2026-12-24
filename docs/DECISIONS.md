@@ -2,6 +2,35 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: Waves, passing weather, a river that takes you with it, and a shut gate (Claude Opus 5.6)
+
+Kyle: rain, low visibility and lightning for some parts; harder, then a reprieve; a river with some
+current; or you have to leave the sheep, do the obstacles and rejoin them.
+
+**Waves.** The Drove goes in fives: three legs that build, a rough one, then a quiet one with nothing on it
+but turnips and five strays, whose gate asks for no more than the last. The first wave is always the same
+(nothing, river, fox, storm). After that the order of new troubles is shuffled per run.
+
+**Weather belongs to a stretch of road** (`drive.skies`), not a whole field: it comes down as the flock gets
+there and clears once they're through. Mist: about 40 m of sight, names only readable close up, and the
+map only shows sheep and foxes near you. Rain and storms shut the valley in too. Lightning now lights the
+valleys (their daylight was painting over the flash).
+
+**The current** (`server/river.ts`). A wide ford instead of a bridge. Everything in the water is carried
+sideways; a sheep who drifts off the bottom is swept 9 to 13 m down and climbs out on the bank she was
+nearer. Never lost, only somewhere you have to go and get her. First tuning swept 46 to 64 a leg with a big flock;
+now it's usually under 10.
+
+**The shut gate** (`server/gate.ts`). A wall across with a gate in it. Sheep wait. A strip down one side has a
+wall, a log, a tunnel, a tyre and a hurdle that only dogs can do; ring the bell beyond and it's open for
+good. If a player's about, bots leave it to you for 16 s before one goes. Foxes like to lie up near it.
+
+**Fairness.** Out of time with enough of them on the green: 20 s of last call. Greedy sheep remember every
+patch they've finished (they went round and round between two).
+
+**Checked:** 840 roads, no faults; two bots with a player who never moves get 5 to 12 legs. Small props are
+baked into one mesh per valley (about 100 fewer draws at a gate).
+
 ## 2026-12-24: Four more roads, and The Drove, which never ends (Claude Opus 5.6)
 
 Kyle: more long drive types, eventually infinite or more random, with obstacles added over time.

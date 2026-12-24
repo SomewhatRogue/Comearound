@@ -11,7 +11,7 @@ const PHASES: Phase[] = ['lobby', 'intro', 'playing', 'fieldEnd', 'results'];
 const MODES: Mode[] = ['trials', 'versus'];
 const POSTURES: Posture[] = ['walk', 'sprint', 'crouch'];
 const MOODS: GoatPub['mood'][] = ['wander', 'bleat', 'coming', 'stare', 'flee', 'stroll', 'block', 'escape', 'charge'];
-const WEATHERS: PublicView['weather']['kind'][] = ['clear', 'rain', 'storm', 'snow'];
+const WEATHERS: PublicView['weather']['kind'][] = ['clear', 'rain', 'storm', 'snow', 'mist'];
 const FOXES: FoxPub['mood'][] = ['hide', 'stalk', 'dash', 'drag', 'run'];
 
 const q = (n: number) => Math.round(n * 20);
@@ -34,6 +34,8 @@ export type WireView = {
   /** Traffic on a long drive's roads, and foxes. */
   tr?: number[][];
   fx?: number[][];
+  /** The gate's still shut. */
+  gt?: 1;
 };
 
 export function encodeView(v: PublicView): WireView {
@@ -51,6 +53,7 @@ export function encodeView(v: PublicView): WireView {
     fs: v.fieldScores.map((f) => f.map((s) => [team(s.team), s.penned, s.total, s.timeBonus, s.calmBonus, s.goatBonus, s.lost, s.lostPenalty, s.score, s.cleanBonus, s.strays ?? 0, ...(s.roll ?? []).flatMap((r) => [r.id, r.order, r.count])])),
     ...(v.traffic ? { tr: v.traffic.map((t) => [t.kind === 'van' ? 1 : 0, q(t.z), q(t.x), t.dir, t.stopped ? 1 : 0, t.honks]) } : {}),
     ...(v.foxes ? { fx: v.foxes.map((f) => [f.id, q(f.x), q(f.z), a(f.rot), FOXES.indexOf(f.mood)]) } : {}),
+    ...(v.shut ? { gt: 1 as const } : {}),
     lb: v.leaderboard.slice(0, 5).map((r) => [r.names.map((n) => n.slice(0, 14)), r.score, MODES.indexOf(r.mode), r.course, r.when]),
   };
 }
@@ -91,6 +94,7 @@ export function decodeView(w: WireView): PublicView {
     fieldScores: w.fs.map((f) => f.map((s): FieldScore => ({ team: unteam(s[0]), penned: s[1], total: s[2], timeBonus: s[3], calmBonus: s[4], goatBonus: s[5], lost: s[6], lostPenalty: s[7], score: s[8], cleanBonus: s[9] ?? 0, ...(s[10] ? { strays: s[10] } : {}), ...(s.length > 11 ? { roll: Array.from({ length: (s.length - 11) / 3 }, (_, i) => ({ id: s[11 + i * 3], order: s[12 + i * 3], count: s[13 + i * 3] })) } : {}) }))),
     ...(w.tr ? { traffic: w.tr.map((t) => ({ kind: t[0] ? 'van' as const : 'tractor' as const, z: uq(t[1]), x: uq(t[2]), dir: t[3] as 1 | -1, stopped: !!t[4], honks: t[5] })) } : {}),
     ...(w.fx ? { foxes: w.fx.map((f) => ({ id: f[0], x: uq(f[1]), z: uq(f[2]), rot: ua(f[3]), mood: FOXES[f[4]] ?? 'hide' })) } : {}),
+    ...(w.gt ? { shut: true } : {}),
     leaderboard: w.lb.map((r): LeaderRow => ({ names: r[0] as string[], score: r[1] as number, mode: MODES[r[2] as number] ?? 'trials', course: r[3] as CourseId, when: r[4] as number })),
   };
 }

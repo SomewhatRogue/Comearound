@@ -1,4 +1,13 @@
-# The Drove (endless run): DRAFT, waiting on Kyle's yes
+# The Drove (endless run)
+
+**Built (2026-12-24, Claude Opus 5.6):** step 1 below, plus waves, weather by the stretch, the ford with a
+current and the shut gate. How it works: `src/shared/route.ts` (what a leg has on it),
+`src/server/{fox,traffic,river,gate}.ts`, `src/client/valley/{lands,routes,gateway}.ts`. Why: `docs/DECISIONS.md`.
+**Not built:** treats, forks, night and wolves, bones and the wardrobe, the Daily Drove.
+To add a new trouble: a name in `Trouble`, a line in `SAY_NEW`, a chip in `client/valley/routes.ts`, a place in
+`LATER`, and what it puts on the road in `build()`. Then `scripts/road-bench.ts` and `scripts/road-shots.cjs`.
+
+The original plan:
 
 Kyle, 2026-12-24: see how far you can get with a large enough flock, fight off predators, pick up more
 sheep as you go, lose some to the road, unlock treats, powerups and cosmetics for your dog.

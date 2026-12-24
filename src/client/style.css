@@ -365,6 +365,7 @@ button.audio.is-off .off { display: inline; }
 .stray { position: absolute; font-weight: 600; font-size: 13px; background: #fffbe8; border: 2px solid var(--ink); border-radius: 999px; padding: 3px 10px; white-space: nowrap; box-shadow: 0 2px 0 #0003; }
 /* A fox, over there. */
 .stray.fox { background: #e2571f; color: #fff; border-color: #6d2408; font-size: 15px; animation: throb 0.45s ease-in-out infinite alternate; }
+#intro .new.easy, .fresh .easy { background: #bfe3a6; } #intro .new.rough, .fresh .rough { background: #e2571f; color: #fff; }
 #intro .new, .fresh b { font-style: normal; font-weight: 700; font-size: 0.82em; background: var(--sun); color: var(--ink); border-radius: 6px; padding: 1px 7px; margin-right: 4px; }
 
 /* The rest between legs of The Drove, and how far you got. */

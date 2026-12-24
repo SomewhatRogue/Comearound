@@ -7,6 +7,7 @@ import { fieldById } from '../shared/field';
 import type { PrivateView, PublicView } from '../shared/protocol';
 import { needFor, parseLeg } from '../shared/route';
 import { MOOD } from '../shared/valley';
+import { MOODS } from './valley/routes';
 import { TEAM_NAMES } from './scene';
 import { sfx } from './sfx';
 import { drawStamina } from './stamina';
@@ -87,7 +88,7 @@ export class Hud {
         const endless = leg?.kind === 'drove' && d;
         const over = endless ? `The Drove, leg ${leg.n + 1}` : d ? `${d.from} to ${d.to}` : `Field ${pub.fieldIdx + 1} of ${pub.fieldCount}`;
         const title = endless ? `On to ${d.to}` : field.name;
-        const tip = endless ? `${d.fresh ? `<b class="new">New</b> ${d.fresh}<br>` : ''}Their gate wants ${needFor(leg.n)} sheep.${leg.n ? '' : ' Pick up any strays you find.'}` : TIPS[leg?.kind ?? field.id] ?? '';
+        const tip = endless ? `${d.mood ? `${MOODS[d.mood]}<br>` : ''}${d.fresh ? `<b class="new">New</b> ${d.fresh}<br>` : ''}Their gate wants ${needFor(leg.n)} sheep.${leg.n ? '' : ' Pick up any strays you find.'}` : TIPS[leg?.kind ?? field.id] ?? '';
         el.innerHTML = `<h4>${over}</h4><h2>${title}</h2>${team}<p>${tip}</p>`;
         el.classList.remove('play');
         void el.offsetWidth;
@@ -149,8 +150,8 @@ export class Hud {
 }
 
 const TIPS: Record<string, string> = {
-  harvest: 'Two tractors and a great many turnips. Somebody is lost out there too.',
-  moor: 'Find the bridge, mind the bogs, and keep the stragglers close: there is a fox.',
+  harvest: 'Two tractors, and a gate somebody has left shut. A dog can get round it. Sheep cannot.',
+  moor: 'There is no bridge, only a ford, and the river is fast. Cross high. Mind the fox in the mist.',
   snow: 'The post van will not stop for anybody. Look both ways, then all of them at once.',
   valley: 'Get the whole flock to the fold on the green before dark. Mind the goat.',
   brook: 'Sheep won\'t swim. Find a bridge. Mind the mud.',

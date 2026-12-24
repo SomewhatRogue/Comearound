@@ -2,6 +2,12 @@
 
 ## Current slice
 
+**v2: five roads, one endless** (Claude Opus 5.6, 2026-12-24, branch `long-drive`). Harvest, moor, snow and The
+Drove, playable end to end; waiting on Kyle's verdict on pace and difficulty. Next: treats at the rests,
+night and wolves, unlocks. Spec: `docs/features/the-drove.md`.
+
+Before that:
+
 **v2: The Long Drive, first stretch** (Claude Opus 5.6, 2026-12-23, branch `long-drive`). Playable end
 to end; waiting on Kyle's verdict on look and feel before the playable goat and the daily drive.
 Spec: `docs/features/long-drive.md`.

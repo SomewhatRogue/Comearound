@@ -5,6 +5,7 @@
  * (`leg:drove:4821:3`), so every player's game makes the identical road and only the id is sent.
  */
 import type { FieldDef, LowFence, Obstacle, Stream } from './field';
+import { course as agility } from './agility';
 import { Rng } from './rng';
 import { STRAYS, STRAY_ID, trackAt, inside, leftAt, rightAt, type DriveDef, type Land, type RoadDef } from './valley';
 
@@ -17,30 +18,42 @@ export function parseLeg(id: string): { kind: RouteKind; seed: number; n: number
 }
 
 /** The things a road can throw at you. */
-export type Trouble = 'river' | 'fox' | 'tractor' | 'mud' | 'goat' | 'van' | 'rain' | 'foxes' | 'brambles' | 'storm';
-/** The Drove adds one more each leg, in this order, and never takes one away for good. */
-const NEW: (Trouble | null)[] = [null, 'river', 'fox', 'tractor', 'goat', 'van', 'mud', 'rain', 'brambles', 'foxes', 'storm'];
+export type Trouble = 'river' | 'current' | 'fox' | 'gate' | 'tractor' | 'mud' | 'goat' | 'van' | 'rain' | 'mist' | 'foxes' | 'brambles' | 'storm';
+/**
+ * The Drove goes in waves of five legs: three that build, a rough one, then a quiet one. The first
+ * wave is always the same. After that, what turns up next is different every run, one new thing a leg.
+ */
+const WAVE = 5;
+const FIRST: (Trouble | null)[] = [null, 'river', 'fox', 'storm'];
+const LATER: Trouble[] = ['gate', 'current', 'van', 'mist', 'goat', 'tractor', 'mud', 'brambles', 'foxes', 'rain'];
+export const waveOf = (n: number): 'quiet' | 'rough' | undefined => (n % WAVE === WAVE - 1 ? 'quiet' : n % WAVE === WAVE - 2 ? 'rough' : undefined);
+/** Legs so far that weren't quiet ones. */
+const busy = (n: number): number => n - Math.floor((n + 1) / WAVE);
 export const SAY_NEW: Record<Trouble, string> = {
   river: 'A river. Get one over the bridge and the rest follow.',
+  current: 'No bridge, just a ford, and the river is in a hurry. Cross high and keep them moving.',
+  gate: 'A shut gate. Leave the sheep, run the jumps round the side and ring the bell.',
+  mist: 'Mist. You will not see far, and neither will they.',
   fox: 'A fox. It wants whoever is furthest from a dog. Bark, or run at it.',
   tractor: 'A tractor. It stops for sheep, and complains.',
   goat: 'A goat, with opinions.',
   van: 'The post van. It does not stop. Look both ways.',
   mud: 'Bogs. Slow going for everyone.',
-  rain: 'Rain. Wet sheep are jumpy sheep.',
+  rain: 'Rain, for a stretch. Wet sheep are jumpy sheep.',
   brambles: 'Brambles. One touch and they bolt.',
   foxes: 'Foxes, plural. They split up.',
-  storm: 'Thunder. Everybody panics, dogs included.',
+  storm: 'A storm coming over. Lightning, and everybody panics, dogs included.',
 };
 const TOWNS = ['Thistlewick', 'Cold Ashby', 'Nether Wallop', 'Crumbleholme', 'Little Snoring', 'Upper Dabble', 'Muckleford', 'Penny Hassock', 'Wetwang', 'Great Fettling', 'Buttermere', 'Hobthrush', 'Sheepwash', 'Low Row', 'Nobottle', 'Barley Mow', 'Giggleswick', 'Far Sawrey', 'Pity Me', 'Blubberhouses'];
 const NAMES = {
   lane: ['Nettle Lane', 'Long Rigg', 'Packhorse Way', 'Dod Lane', 'Cuckoo Lane', 'Hollin Gate', 'The Narrows', 'Tinker Lane'],
   meadow: ['Lark Meadow', 'Far Pasture', 'Clover Bottom', 'Goose Green', 'Broad Ing', 'Buttercup Field', 'Hay Close', 'Ten Acre'],
   wood: ['Rook Wood', 'Hag Wood', 'Pinner Wood', 'Badger Wood', 'Brock Holt', 'Foxglove Wood'],
-  river: ['Trout Beck', 'Withy Water', 'Otter Ford', 'Mill Water', 'Kelda Beck'],
+  river: ['Trout Beck', 'Withy Water', 'Otter Water', 'Mill Water', 'Kelda Beck'],
+  gate: ['Tollgate', 'Latch Farm', 'Bell Gate', 'Stile End', 'Hob Gate'],
 };
 
-type Kind = 'lane' | 'meadow' | 'wood' | 'river';
+type Kind = 'lane' | 'meadow' | 'wood' | 'river' | 'gate';
 interface Part { kind: Kind; hi: number; lo: number; x: number; w: number }
 
 const hash = (s: string): number => {
@@ -50,7 +63,11 @@ const hash = (s: string): number => {
 };
 
 /** How many sheep the next gate wants through before it opens (The Drove): one more each time. */
-export const needFor = (n: number): number => Math.min(DROVE_MAX - 1, 5 + n + Math.floor(n / 4));
+export const needFor = (n: number): number => {
+  // A quiet leg asks for no more than the one before it.
+  const i = busy(waveOf(n) === 'quiet' ? n - 1 : n);
+  return Math.min(DROVE_MAX - 1, 5 + i + Math.floor(i / 4));
+};
 /** The further you get, the less time there is and the sooner everything comes back at you (1, down to about a third). */
 export const mercy = (n: number): number => Math.max(0.35, 1 - n * 0.045);
 /** The Drove sets off with this many, and no more than this many are ever on the road. */
@@ -61,17 +78,25 @@ const LAND_ORDER: Land[] = ['green', 'harvest', 'moor', 'snow'];
 
 /** What this leg has on it. */
 export function troublesOf(kind: RouteKind, seed: number, n: number): { set: Set<Trouble>; fresh: Trouble | null; much: number } {
-  if (kind === 'harvest') return { set: new Set(['tractor', 'mud', 'goat']), fresh: null, much: 3 };
-  if (kind === 'moor') return { set: new Set(['river', 'fox', 'goat', 'mud']), fresh: null, much: 3 };
-  if (kind === 'snow') return { set: new Set(['fox', 'van', 'river']), fresh: null, much: 3 };
+  if (kind === 'harvest') return { set: new Set(['tractor', 'mud', 'goat', 'gate']), fresh: null, much: 3 };
+  if (kind === 'moor') return { set: new Set(['river', 'current', 'fox', 'goat', 'mud', 'mist']), fresh: null, much: 3 };
+  if (kind === 'snow') return { set: new Set(['fox', 'van', 'river', 'mist']), fresh: null, much: 3 };
+  const wave = waveOf(n);
+  if (wave === 'quiet') return { set: new Set(), fresh: null, much: 1 };
+  const order = [...FIRST, ...new Rng(hash(`order${seed}`)).shuffle([...LATER])];
+  const i = busy(n);
   const rng = new Rng(hash(`trouble${seed}:${n}`));
-  const fresh = NEW[n] ?? null;
+  const fresh = order[i] ?? null;
   const set = new Set<Trouble>();
-  // What you've met so far comes back more and more often, the further you get.
-  const p = Math.min(0.85, 0.4 + n * 0.045);
-  for (const t of NEW.slice(0, n)) if (t && rng.next() < p) set.add(t);
+  // What you've met so far comes back: a little of it after a rest, nearly all of it on a rough leg.
+  const p = wave === 'rough' ? 0.9 : Math.min(0.8, 0.3 + 0.13 * (n % WAVE) + n * 0.012);
+  for (const t of order.slice(0, i)) if (t && rng.next() < p) set.add(t);
   if (fresh) set.add(fresh);
-  if (set.has('storm') || set.has('rain')) set.delete(set.has('storm') ? 'rain' : 'storm');
+  if (set.has('current')) set.add('river');
+  // One sort of weather at a time, the newest or the worst.
+  const sky = (['storm', 'mist', 'rain'] as const).filter((q) => set.has(q));
+  const keep = sky.find((q) => q === fresh) ?? sky[Math.floor(rng.next() * sky.length)];
+  for (const q of sky) if (q !== keep) set.delete(q);
   return { set, fresh, much: n };
 }
 
@@ -95,18 +120,20 @@ export function legField(id: string): FieldDef | null {
 function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
   const rng = new Rng(hash(id));
   const { set, fresh, much } = troublesOf(kind, seed, n);
+  const wave = kind === 'drove' ? waveOf(n) : undefined;
   const land: Land = kind === 'drove' ? LAND_ORDER[Math.floor(n / 2 + (seed % 4)) % 4] : kind;
 
   // The way: a string of lanes, meadows and woods between the yard and the green.
   const kinds: Kind[] = ['lane'];
   const roads = (set.has('tractor') ? (kind === 'harvest' ? 2 : 1) : 0) + (set.has('van') ? 1 + Number(much >= 9) : 0);
   if (set.has('river')) kinds.push('river');
+  if (set.has('gate')) kinds.push('gate');
   while (kinds.length < 5) kinds.push(rng.pick(land === 'moor' ? ['meadow', 'meadow', 'lane'] : land === 'harvest' ? ['meadow', 'lane', 'meadow', 'wood'] : ['meadow', 'lane', 'wood']) as Kind);
   // The first and last stay lanes, so the yard and the green each have a proper gateway.
   const mid = rng.shuffle(kinds.slice(1));
   const order: Kind[] = ['lane', ...mid, 'lane'];
   for (let i = 1; i < order.length - 1; i++) if (order[i] === 'lane' && order[i - 1] === 'lane') order[i] = 'meadow';
-  const share = order.map((k, i) => (i === 0 ? 0.55 : i === order.length - 1 ? 0.6 : k === 'river' ? 1.45 : k === 'lane' ? 0.8 : k === 'wood' ? 1.15 : 1.2) * rng.range(0.9, 1.1));
+  const share = order.map((k, i) => (i === 0 ? 0.55 : i === order.length - 1 ? 0.6 : k === 'river' ? 1.45 : k === 'gate' ? 1.75 : k === 'lane' ? 0.8 : k === 'wood' ? 1.15 : 1.2) * rng.range(0.9, 1.1));
   const total = share.reduce((a, b) => a + b, 0);
   const parts: Part[] = [];
   let z = 83;
@@ -115,7 +142,7 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     const len = (share[i] / total) * 148;
     const last = i === order.length - 1;
     x = i === 0 ? 0 : last ? rng.range(-2.5, 2.5) : Math.max(-10, Math.min(10, x + rng.range(4, 10) * (x > 3 ? -1 : x < -3 ? 1 : rng.next() < 0.5 ? -1 : 1)));
-    const w = k === 'lane' ? rng.range(8, 10.5) : k === 'wood' ? rng.range(10, 14) : k === 'river' ? rng.range(32, 42) : rng.range(22, 36);
+    const w = k === 'lane' ? rng.range(8, 10.5) : k === 'wood' ? rng.range(10, 14) : k === 'river' ? rng.range(32, 42) : k === 'gate' ? 24 : rng.range(22, 36);
     parts.push({ kind: k, hi: z, lo: (z -= len), x, w });
   });
 
@@ -127,6 +154,17 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     const len = p.hi - p.lo;
     const jog = () => (p.w > 16 ? rng.range(-2.5, 2.5) : rng.range(-0.8, 0.8));
     const clampE = (v: number) => Math.max(-30, Math.min(30, v));
+    if (p.kind === 'gate') {
+      // Dead straight either side, so the strip down one side of it is a proper run.
+      const mid = (p.hi + p.lo) / 2;
+      const cx = Math.max(-17, Math.min(17, p.x));
+      p.x = cx;
+      for (const at of [mid + 12, mid, mid - 12]) {
+        left.push([at, cx - 12]);
+        right.push([at, cx + 12]);
+      }
+      continue;
+    }
     // Never tighter than a flock can get through.
     for (const t of len > 26 ? [0.2, 0.5, 0.8] : [0.24, 0.76]) {
       const at = p.hi - len * t;
@@ -150,19 +188,50 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
   let riverZ = -999;
   if (wet) {
     riverZ = (wet.hi + wet.lo) / 2;
-    const bx = trackAt(drive, riverZ) + rng.range(-7, 7);
+    const flow = set.has('current') ? (rng.next() < 0.5 ? -1 : 1) * Math.min(1.9, 1.4 + much * 0.03) : 0;
+    // A ford sits upstream, with room below it to be washed up in.
+    const bx = trackAt(drive, riverZ) + (flow ? -Math.sign(flow) * rng.range(4, 8) : rng.range(-7, 7));
     const pts: [number, number][] = [-150, -80, -46, -30, -16].map((px) => [px + bx * 0.2, riverZ + rng.range(-2.6, 2.6)]);
     pts.push([bx - 11, riverZ], [bx + 11, riverZ]);
     for (const px of [32, 46, 90, 150]) pts.push([Math.max(px, bx + 18), riverZ + rng.range(-2.6, 2.6)]);
     pts.sort((a, b) => a[0] - b[0]);
-    streams.push({ pts, w: 4.6, bridges: [{ x: bx, z: riverZ, w: 4.8 }] });
+    streams.push({ pts, w: 4.6, bridges: [{ x: bx, z: riverZ, w: flow ? 12 : 4.8, ...(flow ? { ford: true } : {}) }], ...(flow ? { current: flow } : {}) });
     // The track goes by the bridge.
     const near = way.findIndex((p) => p[1] < riverZ + 8);
     way.splice(near, way.filter((p) => Math.abs(p[1] - riverZ) < 8).length, [bx, riverZ + 8], [bx, riverZ - 7]);
   }
 
+  // The shut gate: a wall across, a gate in it, and a strip of jumps down one side.
+  const shut = parts.find((p) => p.kind === 'gate');
+  let gateZ = -999;
+  const lowFences: LowFence[] = [];
+  if (shut) {
+    gateZ = (shut.hi + shut.lo) / 2;
+    const s = rng.next() < 0.5 ? -1 : 1;
+    const half = 2.2;
+    const runX = shut.x + s * (12 - half);
+    const wallX = shut.x + s * (12 - half * 2);
+    const gx = shut.x - s * half;
+    const w = 5;
+    const [from, to] = [gateZ + 10.5, gateZ - 10.5];
+    const across = (a: number, b: number, z: number): { ax: number; az: number; bx: number; bz: number } => ({ ax: Math.min(a, b), az: z, bx: Math.max(a, b), bz: z });
+    drive.walls = [across(shut.x - s * 12, gx - (s * w) / 2, gateZ), across(gx + (s * w) / 2, wallX, gateZ), { ax: wallX, az: from, bx: wallX, bz: to }];
+    // The run, south to north: over a wall, over a log, through the tunnel, the tyre, a hurdle, and out.
+    const north = -Math.PI / 2;
+    const { agility: gear, lowFences: own } = agility([{ kind: 'tunnel', x: runX, z: gateZ + 1.6, dir: north }, { kind: 'tire', x: runX, z: gateZ - 3.4, dir: north }, { kind: 'hurdle', x: runX, z: gateZ - 7, dir: north }]);
+    const [l, r] = [runX - half, runX + half];
+    const row = (z: number, kind: LowFence['kind'], a = l, b = r): LowFence => ({ a: [a, z], b: [b, z], kind });
+    lowFences.push(row(from, 'stones'), row(gateZ + 7, 'log'), ...own,
+      // Beside the tunnel's mouth, slanting in, so you're guided through rather than stuck beside it.
+      { a: [l, gateZ + 5], b: [runX - 0.62, gateZ + 3.3], kind: 'edge' }, { a: [r, gateZ + 5], b: [runX + 0.62, gateZ + 3.3], kind: 'edge' },
+      row(gateZ - 3.4, 'fence', l, runX - 0.62), row(gateZ - 3.4, 'fence', runX + 0.62, r), row(gateZ - 7, 'fence', l, runX - 0.78), row(gateZ - 7, 'fence', runX + 0.78, r), row(to, 'fence'));
+    drive.gate = { x: gx, z: gateZ, w, run: { x: runX, half, from, to }, bell: { x: gx + s * (w / 2 + 1.1), z: gateZ - 1.1 }, gear };
+    const near = way.findIndex((p) => p[1] < gateZ + 9);
+    way.splice(near, way.filter((p) => Math.abs(p[1] - gateZ) < 9).length, [gx, gateZ + 7], [gx, gateZ - 6]);
+  }
+
   // Roads: straight across a lane or a wood, well away from the river and each other.
-  const spots = rng.shuffle(parts.filter((p, i) => i > 0 && p.kind !== 'river').map((p) => (p.hi + p.lo) / 2 + rng.range(-2, 2))).filter((q) => q > -56 && q < 66 && Math.abs(q - riverZ) > 16);
+  const spots = rng.shuffle(parts.filter((p, i) => i > 0 && p.kind !== 'river' && p.kind !== 'gate').map((p) => (p.hi + p.lo) / 2 + rng.range(-2, 2))).filter((q) => q > -56 && q < 66 && Math.abs(q - riverZ) > 16 && Math.abs(q - gateZ) > 17);
   const vans = set.has('van') ? 1 + Number(much >= 9) : 0;
   for (const q of spots) {
     if (drive.roads.length >= roads) break;
@@ -180,7 +249,7 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
       if (o.wide && rr - l < 17) continue;
       const m = o.edge ?? r + 1;
       const px = rng.range(l + m, rr - m);
-      if (Math.abs(px - trackAt(drive, pz)) < (o.off ?? 2.4) + r || roadD(pz) < 5 + r || Math.abs(pz - riverZ) < 6 + r || inside(drive, px, pz) < m - 0.4) continue;
+      if (Math.abs(px - trackAt(drive, pz)) < (o.off ?? 2.4) + r || roadD(pz) < 5 + r || Math.abs(pz - riverZ) < 6 + r || Math.abs(pz - gateZ) < 13 + r || inside(drive, px, pz) < m - 0.4) continue;
       if (taken.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + r + 2.2)) continue;
       taken.push({ x: px, z: pz, r });
       return { x: px, z: pz };
@@ -190,7 +259,7 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
   const some = (k: number, make: () => void) => { for (let i = 0; i < k; i++) make(); };
 
   // Good eating: more of it at harvest, none left in the snow.
-  some(land === 'snow' ? 0 : land === 'harvest' ? 4 : 1 + Math.min(2, Math.floor(much / 3)), () => {
+  some(land === 'snow' ? 0 : wave === 'quiet' ? 2 : land === 'harvest' ? 4 : 1 + Math.min(2, Math.floor(much / 3)), () => {
     const r = rng.range(2, 3.6);
     const s = spot(r, { off: 0.6, wide: true });
     if (s) drive.tasty.push({ ...s, r });
@@ -214,7 +283,6 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     const s = spot(1.2, { off: 2.8 });
     if (s) obstacles.push({ kind: 'bramble', ...s, r: 1.2 });
   });
-  const lowFences: LowFence[] = [];
   some(1 + Math.min(3, Math.floor(much / 2)), () => {
     const s = spot(2.6, { wide: true, off: 0.8 });
     if (!s) return;
@@ -242,17 +310,31 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     const side = rng.next() < 0.5 ? -1 : 1;
     drive.foxes.push({ x: side < 0 ? leftAt(drive, pz) - 7 : rightAt(drive, pz) + 7, z: pz });
   });
+  // One of them likes a shut gate: a flock with nowhere to go, and a dog busy elsewhere.
+  if (drive.gate && drive.foxes.length) {
+    const s = Math.sign(drive.gate.x - drive.gate.run.x);
+    drive.foxes[0] = { x: drive.gate.x + s * 17, z: gateZ + 7 };
+  }
   if (!drive.foxes.length && (set.has('fox') || set.has('foxes'))) drive.foxes.push({ x: leftAt(drive, 34) - 7, z: 34 });
 
   // Strays: waiting well off the track for somebody to come and find them.
   const names = new Rng(hash(`strays${seed}`)).shuffle(STRAYS.map((_, i) => STRAY_ID + i));
-  const each = 3;
+  // Three to a leg, five on a quiet one.
+  const first = kind === 'drove' ? n * 3 + 2 * Math.floor(n / WAVE) : 0;
   const strays: FieldDef['flocks'] = [];
-  some(kind === 'drove' ? 2 + Number(rng.next() < 0.5) : 2, () => {
+  some(wave === 'quiet' ? 5 : kind === 'drove' ? 2 + Number(rng.next() < 0.5) : 2, () => {
     const s = spot(0.8, { off: 5.5, wide: true, edge: 1.4 }) ?? spot(0.8, { off: 2.6, edge: 1.2 });
-    const who = n * each + strays.length;
+    const who = first + strays.length;
     if (s) strays.push({ ...s, n: 1, team: null, ids: [who < names.length ? names[who] : STRAY_ID + STRAYS.length + who], stray: true });
   });
+
+  // Weather that comes over for part of the way: a storm later on, mist wherever it likes.
+  const sky = (['storm', 'mist', 'rain'] as const).find((q) => set.has(q));
+  if (sky) {
+    const len = Math.min(95, 52 + much * 2.4) * rng.range(0.9, 1.1);
+    const hi = rng.range(Math.min(62, len - 60), 62);
+    drive.skies = [{ hi, lo: hi - len, kind: sky }];
+  }
 
   // The lie of the land: down to the river if there is one, gently up and down if not.
   const tops = land === 'moor' ? [3, 9] : [1.5, 6.5];
@@ -278,7 +360,7 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
   drive.profile = profile;
 
   // Names on the way.
-  drive.stages.push({ z: 200, name: `${drive.from} Farm`, tip: kind === 'drove' && n === 0 ? 'As far as you can, with as many as you can' : `On to ${drive.to}` });
+  drive.stages.push({ z: 200, name: `${drive.from} Farm`, tip: kind === 'drove' && n === 0 ? 'As far as you can, with as many as you can' : wave === 'quiet' ? 'A quiet one. Look about for strays' : wave === 'rough' ? 'This one is rough. Keep them close' : `On to ${drive.to}` });
   const used = new Set<string>();
   parts.forEach((p, i) => {
     if (i === order.length - 1) return;
@@ -286,20 +368,20 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     used.add(name);
     const has = (list: { z: number }[]) => list.some((q) => q.z < p.hi && q.z > p.lo);
     const road = drive.roads.find((q) => q.z < p.hi && q.z > p.lo);
-    const tip = p.kind === 'river' ? 'Get one over the bridge and the rest will follow' : road?.kind === 'van' ? 'The post van does not stop. Look both ways' : road ? 'Mind the tractor' : has(drive.foxes) ? 'Something is watching from the wall' : has(mud) ? 'Boggy underfoot' : has(drive.tasty) ? 'Keep Pudding moving' : has(strays) ? 'Somebody is lost round here' : p.kind === 'wood' ? 'Keep them together under the trees' : 'Steady as you go';
+    const tip = p.kind === 'gate' ? 'The gate is shut. Somebody has to go round' : p.kind === 'river' && streams[0]?.current ? 'Cross high up, and do not dawdle' : p.kind === 'river' ? 'Get one over the bridge and the rest will follow' : road?.kind === 'van' ? 'The post van does not stop. Look both ways' : road ? 'Mind the tractor' : has(drive.foxes) ? 'Something is watching from the wall' : has(mud) ? 'Boggy underfoot' : has(drive.tasty) ? 'Keep Pudding moving' : has(strays) ? 'Somebody is lost round here' : p.kind === 'wood' ? 'Keep them together under the trees' : 'Steady as you go';
     drive.stages.push({ z: p.hi - 2, name, tip });
   });
   drive.stages.push({ z: -66, name: `${drive.to} Green`, tip: 'Into the fold with them' });
 
-  const [title, limit] = kind === 'drove' ? [`${drive.from} to ${drive.to}`, Math.round(300 - Math.min(110, n * 9))] : [ROUTE_NAMES[kind], 330];
+  const [title, limit] = kind === 'drove' ? [`${drive.from} to ${drive.to}`, Math.round(320 - Math.min(95, n * 6) + (set.has('gate') ? 25 : 0) + (set.has('current') ? 20 : 0))] : [ROUTE_NAMES[kind], 330];
   return {
     id, name: title, w: 66, d: 212, timeLimit: limit,
     pens: [{ x: 0, z: -92, w: 12, d: 9, gate: 's', gateW: 4.6, team: null }],
     obstacles, flocks: [{ x: 0, z: 92, n: kind === 'drove' ? DROVE_START : 14, team: null }, ...strays], goats, streams, mud, lowFences,
     starts: [{ x: 0, z: 101, team: 0 }, { x: -4, z: 100, team: 0 }, { x: 4, z: 100, team: 0 }, { x: -7, z: 102, team: 0 }, { x: 7, z: 102, team: 0 }, { x: 2, z: 103, team: 0 }],
-    wind: { dir: rng.range(-3, 3), strength: land === 'moor' ? 0.42 : set.has('rain') || set.has('storm') ? 0.4 : 0.15, gusty: land === 'moor' },
-    ...(set.has('storm') ? { weather: 'storm' as const } : set.has('rain') ? { weather: 'rain' as const } : land === 'snow' ? { weather: 'snow' as const } : {}),
-    drive: { ...drive, mercy: kind === 'drove' ? mercy(n) : 0.85, ...(fresh ? { fresh: SAY_NEW[fresh] } : {}) },
+    wind: { dir: rng.range(-3, 3), strength: wave === 'quiet' || set.has('mist') ? 0.12 : land === 'moor' ? 0.42 : set.has('rain') || set.has('storm') ? 0.4 : 0.15, gusty: land === 'moor' },
+    ...(land === 'snow' ? { weather: 'snow' as const } : {}),
+    drive: { ...drive, mercy: kind === 'drove' ? mercy(n) : 0.85, ...(fresh ? { fresh: SAY_NEW[fresh] } : {}), ...(wave ? { mood: wave } : {}) },
   };
 }
 

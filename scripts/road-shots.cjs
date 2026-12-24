@@ -1,5 +1,5 @@
 // Pictures of the generated roads. ROADS='harvest:11:0@farm+road+green,drove:7:4@river+fox' SIZE=phone|wide|desk node scripts/road-shots.cjs
-// (needs a build in dist/). A place is farm, green, road, river, wood, fox, stray, bramble, card, or a z.
+// (needs a build in dist/). A place is farm, green, road, river, wood, fox, stray, bramble, sky, gate, run, bell, open, card, or a z.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const OUT = process.env.OUT || 'shots/roads';
@@ -36,7 +36,7 @@ srv.listen(0, async () => {
     await phase('intro');
     if (at.includes('intro')) { await p.waitForTimeout(1200); await snap(`${course}${n}-intro`); }
     await phase('playing');
-    console.log(id, await p.evaluate(() => { const f = window.__solo_room.field; return `${f.name}: ${f.drive.land}, ${window.__solo_room.sheep.length} sheep, roads ${f.drive.roads.map((q) => `${q.kind}@${q.z.toFixed(0)}`)}, foxes ${f.drive.foxes.length}`; }), Date.now() - t, 'ms');
+    console.log(id, await p.evaluate(() => { const f = window.__solo_room.field; return `${f.name}: ${f.drive.land}, ${window.__solo_room.sheep.length} sheep, roads ${f.drive.roads.map((q) => `${q.kind}@${q.z.toFixed(0)}`)}, foxes ${f.drive.foxes.length}, sky ${f.drive.skies?.[0]?.kind ?? 'clear'}${f.drive.gate ? ', gate' : ''}${f.streams?.[0]?.current ? `, current ${f.streams[0].current.toFixed(1)}` : ''}`; }), Date.now() - t, 'ms');
     for (const place of at.split('+')) {
       if (place === 'intro') continue;
       if (place === 'card') {
@@ -50,13 +50,18 @@ srv.listen(0, async () => {
         const track = (z) => { const w = d.way; for (let i = 1; i < w.length; i++) if (z >= w[i][1]) { const k = (w[i - 1][1] - z) / (w[i - 1][1] - w[i][1] || 1); return w[i - 1][0] + (w[i][0] - w[i - 1][0]) * k; } return w[w.length - 1][0]; };
         const br = f.obstacles.find((o) => o.kind === 'bramble');
         const st = f.flocks.find((q) => q.stray);
-        const z = { farm: 92, green: -76, road: d.roads[0]?.z, river: f.streams?.[0]?.bridges[0]?.z, wood: d.woods[0] && (d.woods[0][0] + d.woods[0][1]) / 2, fox: d.foxes[0]?.z, stray: st?.z, bramble: br?.z }[place] ?? Number(place);
+        const z = { farm: 92, green: -76, road: d.roads[0]?.z, river: f.streams?.[0]?.bridges[0]?.z, wood: d.woods[0] && (d.woods[0][0] + d.woods[0][1]) / 2, fox: d.foxes[0]?.z, stray: st?.z, bramble: br?.z, gate: d.gate && d.gate.z + 5, bell: d.gate && d.gate.z + 5, run: d.gate && d.gate.z + 5, open: d.gate && d.gate.z + 5, sky: d.skies?.[0] && (d.skies[0].hi + d.skies[0].lo) / 2 }[place] ?? Number(place);
         if (!Number.isFinite(z)) return false;
         const x = place === 'stray' ? st.x * 0.75 : place === 'river' ? f.streams[0].bridges[0].x : track(z);
         const [dx, dz] = [track(z + 9), Math.min(102, z + 9)];
         [...r.dogs.values()].forEach((q, i) => { q.bot = null; Object.assign(q, { x: dx + [0, -2.6, 2.6][i % 3], z: dz + (i ? 1 : 0), dx: 0, dz: 0, rot: Math.PI }); });
         let k = 0;
         r.sheep.forEach((s, i) => { if (s.mood === 6 || s.lost) return; const j = k++; Object.assign(s, { x: x + Math.cos(j * 2.4) * Math.sqrt(j) * 0.95, z: z + Math.sin(j * 2.4) * Math.sqrt(j) * 0.95, vx: 0, vz: 0, wx: x, wz: z, fear: 0, rot: Math.PI + Math.sin(i) }); });
+        // At the gate: behind them, at the start of the jumps, or beside the bell.
+        const me = [...r.dogs.values()][0];
+        if (place === 'run') Object.assign(me, { x: d.gate.run.x, z: d.gate.run.from + 3.5 });
+        if (place === 'bell') Object.assign(me, { x: d.gate.bell.x, z: d.gate.bell.z - 5 });
+        if (place === 'open') Object.assign(me, { x: d.gate.bell.x, z: d.gate.bell.z - 1.4 });
         if (place === 'road') r.traffic.forEach((t) => Object.assign(t, { x: -9, dir: 1, rest: 0 }));
         if (place === 'fox') Object.assign(r.foxes[0], { x: x - 5, z: z - 1 });
         return true;

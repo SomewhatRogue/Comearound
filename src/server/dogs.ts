@@ -2,9 +2,9 @@
  * Dogs: movement by posture (walk, sprint with stamina, crouch to stalk), lying down when crouched
  * and still, and barking. What dogs do TO sheep lives in flock.ts.
  */
-import { inMud, inWater, nearLowFence } from '../shared/field';
+import { currentAt, inMud, inWater, nearLowFence } from '../shared/field';
 import { staminaFor } from '../shared/fitness';
-import { DOG, HAZARD, WEATHER } from '../shared/tuning';
+import { DOG, HAZARD, RIVER, WEATHER } from '../shared/tuning';
 import { collide, separate } from './physics';
 import type { Dog, Room } from './state';
 
@@ -40,10 +40,13 @@ export function moveDog(room: Room, d: Dog, dt: number): void {
     d.z += (d.dz / len) * speed * k * dt;
     d.rot = Math.atan2(d.dx, d.dz);
   }
+  // A river in a hurry takes you along with it.
+  const flow = dt ? currentAt(room.field, d.x, d.z) : null;
+  if (flow) [d.x, d.z] = [d.x + flow.x * RIVER.dog * dt, d.z + flow.z * RIVER.dog * dt];
   // Pens are locked to dogs only in versus (so nobody can raid from inside). In the trials you can
   // walk in and fetch an extra sheep back out. Bot dogs still keep out: they never need to go in.
   const gateShut = (room.mode === 'versus' && room.phase !== 'lobby') || !!d.bot || !!d.auto;
-  [d.x, d.z] = collide(room.field, d.x, d.z, DOG.radius, { from, gateShut, water: false, hop: true });
+  [d.x, d.z] = collide(room.field, d.x, d.z, DOG.radius, { from, gateShut, water: false, hop: true, shut: room.shut });
 }
 
 /** How much stamina this dog can hold: more when it's fitter, but everyone's even in versus. */
