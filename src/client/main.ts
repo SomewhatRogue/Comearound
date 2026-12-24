@@ -13,6 +13,7 @@ import { Input, isTouch } from './input';
 import { LocalNet } from './local';
 import { Online } from './online';
 import { Party, SwitchNet } from './party';
+import { posesFor, strike } from './dogs/pose';
 import { breedScale, dogMesh } from './models';
 import { mudCoat, showMud } from './mud';
 import { pickDog } from './lobbypack';
@@ -28,6 +29,7 @@ import { IntroTour } from './intro';
 import { DriveCamera } from './valley/camera';
 import { titleWalk } from './valley/title';
 import { PERCH, STAND_DAY, Stand } from './valley/stand';
+import { packStrip } from './pack';
 import { takePortrait } from './portraits';
 import { DriveHud } from './valley/hud';
 import { groundAt } from './valley/ground';
@@ -36,6 +38,7 @@ import { INTRO_SEC } from '../server/round';
 import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
+import * as THREE from 'three';
 import './style.css';
 import './home.css';
 
@@ -380,6 +383,7 @@ function frame(now: number) {
     hud.update(pub, net.me);
     input.setBarkReady(net.me.barkReady);
     if (party) watchPack(pub, net.me.you);
+    packStrip(pub, net.me.you);
     panels.render(pub, net.me);
   }
   hud.connection(net.connected && !!pub);
@@ -491,27 +495,33 @@ w.__dogOnScreen = (id: string) => {
   return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
 };
 
-/** Art review: every breed in a row, in a pose, with the camera close. `__lineup('crouch')`;
- * `__lineup('walk', 'corgi')` shows that breed in every build, lean to chonk, instead. */
-w.__lineup = (pose = 'walk', builds?: string, mud = 0) => {
-  noLoop = true;
-  const row = builds ? [-2, -1, 0, 1, 2].map((v) => [builds, v] as const) : BREEDS.map((b) => [b, 0] as const);
-  row.forEach(([b, build], i) => {
-    // Chickens in a builds row show off a different hen each.
-    const coat = b === 'chicken' && builds ? coatsFor('chicken')[i % 5].id : DEFAULT_COAT[b as Look['breed']];
-    const rig = dogMesh({ name: b, breed: b as Look['breed'], coat, collar: '#e4572e', eyes: b === 'collie' ? 'blue' : 'brown', build });
-    if (mud) showMud(mudCoat(rig, b === 'chicken'), mud);
-    rig.root.position.set(-5.6 + i * 1.6, 0, 30);
-    rig.root.rotation.y = 0.5;
-    if (pose === 'crouch') { rig.rig.position.y *= 0.6; rig.front.rotation.x = 0.2; rig.head.rotation.x = 0.38; rig.legs.forEach((l) => (l.scale.y = 0.6)); }
-    if (pose === 'down') { rig.rig.position.y *= 0.3; rig.front.rotation.x = -0.12; rig.head.rotation.x = -0.25; rig.legs.forEach((l, j) => ((l.rotation.x = j < 2 ? -1.45 : -1.1), (l.scale.y = 0.55))); }
-    rig.tail.rotation.x = 0.6;
-    stage.scene.add(rig.root);
-    ((w.__lineupRigs ??= []) as unknown[]).push(rig);
+/** Art review: every breed (or these) on one sheet, as a picture. scripts/dog-sheet.cjs saves it. */
+w.__dogsheet = (list: string[] | null, angle = 0.75, pose = 'walk', coats: string[] | null = null) => {
+  const all = (list ?? [...BREEDS]).flatMap((breed) => (coats ?? [DEFAULT_COAT[breed as Look['breed']]]).map((coat) => ({ breed, coat })));
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#d5e3b6');
+  const sun = new THREE.DirectionalLight('#fff0d0', 3);
+  sun.position.set(-4, 7, 7);
+  scene.add(new THREE.HemisphereLight('#f2f6ff', '#a9b981', 2), sun);
+  const cols = Math.min(all.length, all.length > 9 ? 6 : all.length > 4 ? 3 : all.length);
+  const rows = Math.ceil(all.length / cols);
+  all.forEach(({ breed, coat }, i) => {
+    const rig = dogMesh({ name: breed, breed: breed as Look['breed'], coat, collar: COLLARS[i % COLLARS.length], eyes: ['collie', 'husky', 'aussie'].includes(breed) ? 'blue' : 'brown' });
+    rig.root.position.set((i % cols) * 1.5, -Math.floor(i / cols) * 1.45, 0);
+    rig.root.rotation.y = angle;
+    strike(rig, posesFor(rig.frame)[pose]);
+    scene.add(rig.root);
   });
-  document.getElementById('lobby')!.hidden = true;
-  stage.camera.position.set(0, 4.2, 40.5);
-  stage.camera.lookAt(0, 0.3, 30);
-  stage.renderer.render(stage.scene, stage.camera);
+  const [W, H] = [cols * 1.5, rows * 1.45];
+  const px = Math.min(1600 / W, 1000 / H);
+  const r = stage.renderer;
+  r.setPixelRatio(1);
+  r.setSize(Math.round(W * px), Math.round(H * px));
+  const cam = new THREE.PerspectiveCamera(12, W / H, 0.1, 100);
+  const far = H / (2 * Math.tan((6 * Math.PI) / 180));
+  cam.position.set(W / 2 - 0.75, 1.16 - H / 2 + far * 0.13, far);
+  cam.lookAt(W / 2 - 0.75, 1.16 - H / 2, 0);
+  r.render(scene, cam);
+  return r.domElement.toDataURL('image/png');
 };
 let noLoop = false;

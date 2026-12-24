@@ -7,11 +7,12 @@ import { COURSES, fieldById, type CourseId } from '../shared/field';
 import { DEFAULT_COAT, type Breed } from '../shared/looks';
 import { Creator } from './creator';
 import { homeHtml, homeLine } from './home';
+import { homePack, hydrate, type PartyStatus } from './pack';
 import { botsPick, driveSheet, friendsSheet, trialsSheet, versusSheet, type PlayState, type Sheet } from './hub';
 import type { ClientMsg, FieldScore, Look, Mode, PrivateView, PublicView } from '../shared/protocol';
 import { TEAM_NAMES } from './scene';
 /** Extra lobby lines from whichever online layer is running (friends on the page, or an online room). */
-export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; available?(): boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
+export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; status?(): PartyStatus; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
 import { sfx } from './sfx';
 import { bark } from './sounds';
 import { castList, rollHtml } from './valley/hud';
@@ -100,8 +101,7 @@ export class Panels {
       this.send({ t: 'noBots' });
       this.menuOpen = false;
     }
-    // Alone, straight off you go. With friends about, who's coming and whether bots do too comes first.
-    if (act === 'drive') this.canBots ? this.open('drive') : this.startPick('drive');
+    if (act === 'drive') this.open('drive');
     if (act === 'go') this.startPick('drive');
     if (act === 'meadow') [this.home, this.sheet] = [false, null];
     if (act === 'home') [this.home, this.sheet] = [true, null];
@@ -151,15 +151,16 @@ export class Panels {
     const home = inLobby && this.home;
     const sheet = home ? this.sheet : null;
     const host = pub.hostId === me.you;
-    const humans = pub.dogs.filter((d) => !d.bot && d.connected).length;
 
     const post = document.getElementById('home')!;
     const offer = home ? this.party?.rejoinOffer?.() ?? null : null;
-    const hk = home ? JSON.stringify([this.look, humans, host, pub.hostId, offer, this.party?.available?.() ?? !!this.party]) : 'off';
+    const status = this.party?.status?.() ?? null;
+    const hk = home ? JSON.stringify([this.look, pub.dogs.filter((d) => !d.bot).map((d) => [d.id, d.look, d.connected]), host, pub.hostId, offer, status]) : 'off';
     if (hk !== this.keys.home) {
       const was = this.keys.home;
       this.keys.home = hk;
-      post.innerHTML = home ? homeHtml({ look: this.look, humans, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', friends: this.party?.available?.() ?? !!this.party, offer, best: this.bests.drive }) : '';
+      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me, status), offer, best: this.bests.drive }) : '';
+      hydrate(post);
       post.hidden = !home;
       // The arms swing out when you arrive, not every time something on them changes.
       post.classList.toggle('arrive', home && (was === 'off' || was === ''));
@@ -193,6 +194,7 @@ export class Panels {
       lobby.style.display = panel ? '' : 'none';
       lobby.dataset.sheet = panel ?? '';
       lobby.scrollTop = top;
+      hydrate(lobby);
       document.body.classList.toggle('panel-open', !!panel);
     }
     // Out in the meadow: one button, back to the signpost.

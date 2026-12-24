@@ -10,11 +10,11 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 export interface HomeState {
   look: Look;
-  /** People here, and whether you're the one who starts things. */
-  humans: number;
+  /** Whether you're the one who starts things. */
   host: boolean;
   hostName: string;
-  friends: boolean;
+  /** The pack card (pack.ts). */
+  pack: string;
   /** The way back into a friends' game you fell out of. */
   offer: string | null;
   best: number;
@@ -26,22 +26,21 @@ const ICON = {
   music: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V6l10-2v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="17" r="2.6" fill="currentColor"/><circle cx="17" cy="15" r="2.6" fill="currentColor"/><path class="off" d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
 };
 
-const arm = (cls: string, act: string, v: string, name: string, note: string, off = false) =>
-  `<button class="arm ${cls}" data-act="${act}" data-v="${v}" ${off ? 'disabled' : ''}><b>${name}</b><span>${note}</span></button>`;
+const arm = (cls: string, act: string, v: string, name: string, note: string) =>
+  `<button class="arm ${cls}" data-act="${act}" data-v="${v}"><b>${name}</b><span>${note}</span></button>`;
 
 export function homeHtml(s: HomeState): string {
   const wait = !s.host;
   const trials = Object.keys(COURSES).length - 1;
   const arms = [
-    arm('main', 'drive', '', 'The Long Drive', wait ? `${esc(s.hostName)} sets off` : s.best ? `Farm to village. Best ${s.best}` : 'Farm to village, before dark', wait),
-    arm('', 'sheet', 'play', 'Trials', `${trials} courses`),
+    arm('main', 'drive', '', 'The Long Drive', wait ? `${esc(s.hostName)} sets off` : s.best ? `Co-op, farm to village. Best ${s.best}` : 'Co-op, farm to village before dark'),
+    arm('', 'sheet', 'play', 'Trials', `co-op, ${trials} courses`),
     arm('', 'sheet', 'versus', 'Versus', 'two teams'),
-    s.friends ? arm('', 'sheet', 'friends', 'Friends', s.humans > 1 ? `${s.humans} here` : 'invite, or join') : '',
     arm('dog', 'sheet', 'dog', s.look.breed === 'chicken' ? 'My chicken' : 'My dog', `<i style="background:${esc(s.look.collar)}"></i>${esc(s.look.name)}`),
     arm('path', 'meadow', '', 'The meadow', 'run about'),
   ].join('');
   const offer = s.offer ? `<div class="rejoin-offer"><span>${esc(s.offer)}</span><button class="chip on" data-act="rejoin">Rejoin</button><button class="link" data-act="norejoin" aria-label="No thanks">&times;</button></div>` : '';
-  return `<header><h1>Come Bye!</h1><p id="home-line"></p>${offer}</header>
+  return `<header><h1>Come Bye!</h1><p id="home-line"></p>${offer}${s.pack}</header>
     <nav class="sign" aria-label="Main menu"><i class="post"></i><i class="ring">${SHEEP}</i>${arms}</nav>
     <div class="tools"><button class="tool" data-act="audio" data-v="sound" aria-label="Sound">${ICON.sound}</button><button class="tool" data-act="audio" data-v="music" aria-label="Music">${ICON.music}</button><button class="tool" data-act="help" aria-label="How to herd">?</button></div>`;
 }

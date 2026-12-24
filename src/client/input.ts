@@ -195,7 +195,7 @@ export class Input {
     });
     // The page itself never scrolls or zooms under a thumb. Anything that should scroll must be named here.
     document.addEventListener('touchmove', (e) => {
-      if (!(e.target as HTMLElement).closest?.('.side, .sheet, .rack')) e.preventDefault();
+      if (!(e.target as HTMLElement).closest?.('.side, .sheet, .rack, .pack')) e.preventDefault();
     }, opts);
   }
 

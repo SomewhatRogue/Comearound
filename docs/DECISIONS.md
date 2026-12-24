@@ -2,6 +2,26 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: New dogs, and "your pack" everywhere (Claude Opus 5.6)
+
+**Dogs.** Every dog is now sculpted (`src/client/dogs/`): one lofted body per breed from measured
+proportions (`breeds.ts`), real coat markings (`paint.ts`), soft fur locks, proper ears and tails.
+21 breeds plus the chicken; the 11 new ones are Australian Shepherd, Cattle Dog, Old English
+Sheepdog, Bernese, Labrador, Beagle, Dachshund, Dalmatian, Shiba, French Bulldog and Greyhound.
+Each breed's own coats come first in the creator; every other coat is still allowed. Poses are
+fitted to each dog's proportions (`pose.ts`), because shared angles sank short dogs in the ground.
+About 4 to 6 thousand triangles and 12 meshes each (Old English Sheepdog 12 thousand).
+
+**Your pack.** Kyle: it wasn't clear the modes were multiplayer, or who was in your party. Every
+mode always worked with friends; nothing said so. Now `pack.ts` draws one row of dog portraits
+wherever it matters: a card on the main menu (you, friends, crown on the host, an Invite slot),
+"Who's going" on each start screen (with the actual bot dogs that will join, from `botLook`, the
+same function the room uses), the Friends page (now "Your pack"), and friends' faces at the edge
+during a game, ringed in team colours in Versus. The host's button says who's coming; a guest sees
+who starts it. The solo/friends switch is gone: Invite friends opens a room, a code joins one.
+The Friends arm left the signpost, since the card does its job. The saved preview can't play
+online and says so on that page instead of hiding it.
+
 ## 2026-12-24: one front door, and a dog creator worth looking at (Claude Opus 5.6)
 
 Kyle: the main menu is still janky and the dog creator could be more beautiful (he likes the drive).

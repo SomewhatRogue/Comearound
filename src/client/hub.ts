@@ -4,9 +4,9 @@
  * own thing (creator.ts).
  */
 import { COURSES, VERSUS_POOL, type CourseId } from '../shared/field';
-import { BREED_NAMES } from '../shared/looks';
 import { botSeats, type Mode, type PrivateView, type PublicView } from '../shared/protocol';
 import { fieldMap } from './home';
+import { goLabel, packRow, whosGoing } from './pack';
 import { castList } from './valley/hud';
 
 /** `play` is Trials (its old name, kept in links and tests). */
@@ -16,18 +16,10 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
 const head = (title: string) => `<div class="sheet-head"><button class="x" data-act="sheet" data-v="" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h2>${title}</h2></div>`;
 
-/** Who's here: everyone in the room (not the bots). */
-function packList(pub: PublicView, me: PrivateView): string {
-  const humans = pub.dogs.filter((d) => !d.bot);
-  const li = humans.map((d) => `<li><i style="background:${esc(d.look.collar)}"></i>${esc(d.look.name)} <span class="quiet">${BREED_NAMES[d.look.breed]}</span>${d.id === me.you ? ' <span class="quiet">(you)</span>' : ''}${d.id === pub.hostId ? ' <em>host</em>' : ''}${d.connected ? '' : ' <span class="quiet">(away)</span>'}</li>`).join('');
-  return `<div class="label">Here now (${humans.length})</div><ul class="who">${li}</ul>`;
-}
-
-/** `rooms`: the online layer's own part (solo or with friends, code, invite, join), if there is one. */
+/** Your pack: who's in, and how to get more in. `rooms`: the online layer's own part, if there is one. */
 export function friendsSheet(pub: PublicView, me: PrivateView, rooms: string | null, roomCode: string): string {
-  // The online layer lists who's here itself once you're in a room.
   const own = rooms ?? `<p class="quiet">Room <b>${esc(roomCode)}</b> <button class="link" data-act="copy">copy invite link</button></p>`;
-  return `${head('Friends')}${own}${rooms && rooms.includes('class="who"') ? '' : packList(pub, me)}`;
+  return `${head('Your pack')}${packRow(pub, me.you, { invite: false })}${own}`;
 }
 
 export interface PlayState { course: CourseId; bots: boolean; showBots: boolean; bests: Record<CourseId, number> }
@@ -46,11 +38,16 @@ export function botsPick(pub: PublicView, mode: Mode, on: boolean): string {
 
 const how = `<button class="link how" data-act="help">New to this? How to herd</button>`;
 
-/** The Long Drive, with friends: who you're driving, and whether bot dogs come along. */
+/** The Long Drive: who you're driving, and who's going. */
 export function driveSheet(pub: PublicView, me: PrivateView, s: PlayState): string {
-  const host = pub.hostId === me.you;
-  return `${head('The Long Drive')}<p>Fourteen sheep, one valley, home before dark. Five of them have opinions.</p>${castList()}
-    ${host ? `<div class="sheet-foot">${s.showBots ? botsPick(pub, 'trials', s.bots) : ''}<button class="big" data-act="go">Set off</button></div>` : ''}`;
+  return `${head('The Long Drive')}<p>Fourteen sheep, one valley, home before dark. Five of them have opinions.</p>${castList()}${whosGoing(pub, me, 'trials', s)}${foot(pub, me, 'go', '', 'Set off')}`;
+}
+
+/** The host's big button; for everyone else, who they're waiting on. */
+function foot(pub: PublicView, me: PrivateView, act: string, v: string, what: string): string {
+  if (pub.hostId === me.you) return `<div class="sheet-foot"><button class="big" data-act="${act}" data-v="${v}">${goLabel(pub, me, what)}</button></div>`;
+  const name = pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host';
+  return `<p class="wait"><b>${esc(name)} starts it</b>, and you go in together. There's an agility course in the meadow while you wait.</p>`;
 }
 
 export function trialsSheet(pub: PublicView, me: PrivateView, s: PlayState): string {
@@ -60,21 +57,11 @@ export function trialsSheet(pub: PublicView, me: PrivateView, s: PlayState): str
     const best = s.bests[id] ? `<em>Best ${s.bests[id]}</em>` : '';
     return `<button class="course ${id === s.course ? 'on' : ''}" data-act="course" data-v="${id}" ${host ? '' : 'disabled'}><span class="maps">${c.fields.slice(0, 4).map(fieldMap).join('')}</span><b>${c.name}${best}</b><span>${c.blurb}</span></button>`;
   }).join('');
-  return `${head('Trials')}${waiting(pub, me)}<p class="quiet">Pen the flock on each field, together. Calm herding scores as well as speed.</p><div class="courses">${courses}</div>${how}
-    ${host ? `<div class="sheet-foot">${s.showBots ? botsPick(pub, 'trials', s.bots) : ''}<button class="big" data-act="start" data-v="trials">Start ${esc(COURSES[s.course].name)}</button></div>` : ''}`;
+  return `${head('Trials')}<p class="quiet">Pen the flock on each field, together. Calm herding scores as well as speed.</p>${whosGoing(pub, me, 'trials', s)}<div class="courses">${courses}</div>${how}${foot(pub, me, 'start', 'trials', `Start ${esc(COURSES[s.course].name)}`)}`;
 }
 
 export function versusSheet(pub: PublicView, me: PrivateView, s: PlayState): string {
-  const host = pub.hostId === me.you;
-  return `${head('Versus')}${waiting(pub, me)}<div class="sides"><span class="t0">Blue</span><i>against</i><span class="t1">Orange</span></div>
+  return `${head('Versus')}<div class="sides"><span class="t0">Blue</span><i>against</i><span class="t1">Orange</span></div>
     <p>Two teams, two pens. Your sheep wear your colour: pen yours, or go and stir up theirs. Teams are picked for you, evenly.</p>
-    <div class="label">Three fields, drawn from</div><div class="pool">${VERSUS_POOL.map((f) => `<figure>${fieldMap(f)}<figcaption>${esc(f.name)}</figcaption></figure>`).join('')}</div>${how}
-    ${host ? `<div class="sheet-foot">${s.showBots ? botsPick(pub, 'versus', s.bots) : ''}<button class="big" data-act="start" data-v="versus">Start the match</button></div>` : ''}`;
-}
-
-/** You're in someone else's game: they start it. */
-function waiting(pub: PublicView, me: PrivateView): string {
-  if (pub.hostId === me.you) return '';
-  const name = pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host';
-  return `<p class="wait">${esc(name)} picks the course and starts it. There's an agility course in the meadow while you wait.</p>`;
+    ${whosGoing(pub, me, 'versus', s)}<div class="label">Three fields, drawn from</div><div class="pool">${VERSUS_POOL.map((f) => `<figure>${fieldMap(f)}<figcaption>${esc(f.name)}</figcaption></figure>`).join('')}</div>${how}${foot(pub, me, 'start', 'versus', 'Start the match')}`;
 }

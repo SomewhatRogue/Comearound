@@ -53,7 +53,7 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
   reloads a player mid-field, screenshots each phase to `shots/`. Open the screenshots.
 - Poll for state (`window.__GAME_STATE__`, `render_game_to_text()`); never sleep on a guess.
   Solo builds expose `__solo_room` and `__pause()` for screenshots on slow machines;
-  `__lineup('walk'|'crouch'|'down')` shows every breed side by side for art review.
+  `scripts/dog-sheet.cjs` (BREEDS, COATS, ANGLE, POSE) draws the breeds side by side for art review.
 - `GameRoom.report()` is the one-line server summary; `/__report?room=` serves it in dev.
 - Use `node_modules/.bin/tsx`, not `npx tsx` (npx startup stalls here). Never `pkill -f` a pattern
   that matches your own shell command line.
@@ -86,5 +86,7 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
 - One job per file; aim for under 200 lines.
 - `src/shared/` pure and isomorphic; `src/server/` authoritative; `src/client/` draws and sends intent.
 - The HUD is DOM over the canvas; in-world labels use CSS2DRenderer.
-- Models are our own primitives (`src/client/models.ts`): dogs are a front and back half joined
-  mid-spine so postures can curve the back.
+- Models are our own geometry: dogs in `src/client/dogs/` (`breeds.ts` proportions, `paint.ts` markings,
+  `dog.ts` the sculpt, `pose.ts` poses fitted per breed), a front and back half joined mid-spine so
+  postures can curve the back; everything else in `models.ts`.
+- Who's in your party is always `src/client/pack.ts`. Use it for any new mode's start screen.

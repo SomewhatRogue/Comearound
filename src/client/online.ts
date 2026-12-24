@@ -365,19 +365,21 @@ export class Online {
     return JSON.stringify([this.mode, this.state, this.friends, this.room, this.shared]);
   }
 
-  /** The top of the lobby: the switch, the invite link, who's in your pack. */
-  html(pub?: PublicView, me?: PrivateView): string {
-    const tabs = `<div class="seg"><button class="${this.mode === 'solo' ? 'on' : ''}" data-act="join" data-v="solo">Solo</button><button class="${this.mode === 'friends' ? 'on' : ''}" data-act="join" data-v="friends">With friends</button></div>`;
+  status(): { code: string; state: string } {
+    return { code: this.mode === 'friends' && this.state === 'host' ? this.room : '', state: this.state };
+  }
+
+  /** The Friends sheet, under the pictures of who's in. */
+  html(pub?: PublicView): string {
+    const code = (label: string) => `<div class="join-code"><input id="code-input" maxlength="12" placeholder="${label}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chip" data-act="joincode">Join</button></div>`;
+    const alone = '<button class="link" data-act="join" data-v="solo">Go back to playing on my own</button>';
     if (this.mode === 'solo') {
       // Just been in a friend's game (and come back after a crash, say): offer the way back in.
       const last = lastRoom();
-      const back = last && last.room !== this.room ? `<button class="big rejoin" data-act="rejoin">Rejoin ${last.host ? `${esc(last.host)}'s game` : 'your friends'} (room ${esc(last.room)})</button>` : '';
-      return `${tabs}${back}<p class="quiet">Just you and bot dogs. Switch to <b>With friends</b> for a code to send your friends.</p>`;
+      const back = last && last.room !== this.room ? `<button class="big alt rejoin" data-act="rejoin">Rejoin ${last.host ? `${esc(last.host)}'s game` : 'your friends'}</button>` : '';
+      return `<div class="friends"><p>Play with up to seven friends. Send them a link, they turn up here with their dogs, and whatever you start, you all play together.</p>${back}<button class="big" data-act="join" data-v="friends">Invite friends</button><h3>Got a code from a friend?</h3>${code("Friend's code")}</div>`;
     }
-    const humans = (pub?.dogs ?? []).filter((d) => !d.bot);
-    const pack = humans.map((d) => `<li><i style="background:${esc(d.look.collar)}"></i>${esc(d.look.name)}${d.id === me?.you ? ' <span class="quiet">(you)</span>' : ''}${d.id === pub?.hostId ? ' <em>host</em>' : ''}${d.connected ? '' : ' <span class="quiet">(away)</span>'}</li>`).join('');
-    const packBox = `<div class="label">Your pack (${humans.length})</div><ul class="who">${pack}</ul>`;
-    const hostName = humans.find((d) => d.id === pub?.hostId)?.look.name ?? 'the host';
+    const hostName = pub?.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'the host';
     let body = '';
     switch (this.state) {
       case 'idle':
@@ -385,26 +387,26 @@ export class Online {
         body = '<p class="quiet">Opening the room...</p>';
         break;
       case 'waiting':
-        body = `<p>Waiting for room <b>${esc(this.room)}</b>'s host... Their game needs to be open (on a phone, on screen). You'll join as soon as it is.</p><div class="games"><button class="chip" data-act="hostroom">Host this room myself</button></div>`;
+        body = `<p>Waiting for room <b>${esc(this.room)}</b>'s host. Their game needs to be open (on a phone, on screen). You'll go in as soon as it is.</p><div class="games"><button class="chip" data-act="hostroom">Host this room myself</button></div>${alone}`;
         break;
       case 'connecting':
-        body = '<p class="quiet">Joining the host\'s game...</p>';
+        body = '<p class="quiet">Joining your friend\'s pack...</p>';
         break;
       case 'offline':
         body = '<p>Couldn\'t reach the game\'s room server. Check your connection and try again.</p><div class="games"><button class="chip" data-act="retry">Try again</button><button class="chip" data-act="join" data-v="solo">Play solo</button></div>';
         break;
       case 'host':
         if (this.friends) rememberRoom(this.room, '');
-        body = `<p class="code-line">Room code <b>${esc(this.room)}</b> <button class="link" data-act="newroom">new code</button></p><div class="invite"><code>${esc(this.link().replace(/^https?:\/\//, ''))}</code><button class="chip on" data-act="share">${'share' in navigator ? 'Share link' : 'Copy link'}</button></div>
-          <p class="quiet">${this.friends ? `${this.friends === 1 ? 'A friend has' : `${this.friends} friends have`} joined. Head back to the signpost and start when you're ready.` : 'Send the code or link. When friends join, they pop up in your pack below.'} You can turn the bot dogs off before you set off. Your game runs the room, so keep it open.</p>${packBox}`;
+        body = `<div class="ticket"><span>Room code</span><b>${esc(this.room)}</b></div><button class="big" data-act="share">${'share' in navigator ? 'Send the invite link' : 'Copy the invite link'}</button>
+          <p class="quiet">${this.friends ? 'You start things, and everyone here comes along.' : 'Friends open the link, or type the code, and show up here.'} Keep your game open: it runs the room.</p>
+          ${this.friends ? '' : `<h3>Joining a friend instead?</h3>${code("Friend's code")}`}<div class="games"><button class="link" data-act="newroom">New code</button>${alone}</div>`;
         break;
       case 'guest':
         if (hostName !== 'the host') rememberRoom(this.room, hostName);
-        body = `<p>You're in <b>${esc(hostName)}</b>'s game. They pick the course and start it.</p>${packBox}<div class="games"><button class="chip" data-act="newroom">Leave and start my own room</button></div>`;
+        body = `<p><b>You're in ${esc(hostName)}'s pack.</b> ${esc(hostName)} picks what you play and starts it, and you all go in together.</p><div class="ticket"><span>Room code, if someone else wants in</span><b>${esc(this.room)}</b></div><div class="games"><button class="chip" data-act="newroom">Leave and start my own pack</button></div>${alone}`;
         break;
     }
     const warn = this.shared ? '' : '<p class="quiet">Heads up: online play isn\'t fully set up on this site yet (it needs Redis in the Vercel project), so friends may not always find each other.</p>';
-    const join = this.state === 'connecting' || this.state === 'starting' ? '' : `<div class="join-code"><input id="code-input" maxlength="12" placeholder="Friend's code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chip" data-act="joincode">Join</button></div>`;
-    return `${tabs}<div class="friends">${body}${warn}${join}</div>`;
+    return `<div class="friends">${body}${warn}</div>`;
   }
 }

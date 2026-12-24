@@ -22,6 +22,17 @@ const TRAITS: Record<Breed, string> = {
   husky: 'Wants to discuss it. Loudly.',
   pug: 'Mostly here for the snacks.',
   chihuahua: 'Fears nothing, and really should.',
+  aussie: 'Will herd the children too.',
+  heeler: 'Has opinions about ankles.',
+  sheepdog: 'Can see fine, thanks.',
+  bernese: 'Leans on people. Heavily.',
+  labrador: 'Already ate something.',
+  beagle: 'Following a smell. Back soon.',
+  dachshund: 'Believes the sheep are smaller.',
+  dalmatian: 'Has never once been hard to spot.',
+  shiba: 'Heard you. Considering it.',
+  frenchie: 'Snores with conviction.',
+  greyhound: 'Very fast, then a very long nap.',
   chicken: 'Nobody has said anything yet.',
 };
 

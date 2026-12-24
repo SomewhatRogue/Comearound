@@ -4,6 +4,7 @@
  * ring around a dog lying down, the bark and bleat rings.
  * Positions ease toward the latest snapshot; your own dog is predicted from input in main.ts.
  */
+import { posesFor, type Pose, type Poses } from './dogs/pose';
 import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { AG, onTable } from '../shared/agility';
@@ -30,32 +31,7 @@ const lerpAngle = (a: number, b: number, k: number) => {
   return a + d * k;
 };
 
-interface Pose { y: number; front: number; back: number; head: number; legFold: number; frontLegs: number; backLegs: number; tail: number }
-const POSES: Record<string, Pose> = {
-  walk: { y: 1, front: 0, back: 0, head: 0, legFold: 1, frontLegs: 0, backLegs: 0, tail: 0.6 },
-  // Running at sheep: spine curved, head low and level with the back.
-  sprint: { y: 0.9, front: 0.14, back: -0.06, head: -0.04, legFold: 0.95, frontLegs: 0, backLegs: 0, tail: -0.1 },
-  // Stalking, giving the eye: low, head down and forward, tail low.
-  crouch: { y: 0.6, front: 0.2, back: 0.04, head: -0.08, legFold: 0.6, frontLegs: 0, backLegs: 0, tail: -0.5 },
-  // Lying down in the grass, paws out front, head up and watching.
-  down: { y: 0.3, front: -0.12, back: 0, head: -0.25, legFold: 0.55, frontLegs: -1.45, backLegs: -1.1, tail: -0.9 },
-  // Lightning: belly low, head tucked, tail between the legs.
-  cower: { y: 0.45, front: 0.1, back: 0.15, head: 0.5, legFold: 0.5, frontLegs: 0.3, backLegs: -0.4, tail: -1.3 },
-  // Frozen by the goat's stare: sitting, guilty.
-  frozen: { y: 0.85, front: -0.35, back: -0.75, head: 0.15, legFold: 0.8, frontLegs: 0.2, backLegs: -1.2, tail: -1.1 },
-  // Waiting in the lobby: sitting nicely, head up, tail sweeping the grass.
-  sit: { y: 0.85, front: -0.35, back: -0.75, head: -0.15, legFold: 0.8, frontLegs: 0.2, backLegs: -1.2, tail: -0.3 },
-  // A play bow: elbows down, rear up, tail high. Let's play!
-  bow: { y: 0.85, front: 0.4, back: -0.2, head: -0.35, legFold: 0.9, frontLegs: -1.2, backLegs: 0, tail: 0.9 },
-  // Jumping a low fence. The gather: down on the haunches, weight back, eyes on the rail.
-  gather: { y: 0.7, front: 0.2, back: -0.14, head: -0.14, legFold: 0.7, frontLegs: 0.18, backLegs: -0.35, tail: 0.15 },
-  // In the air: stretched out, head up, tail streaming (legs are set through the leap).
-  leap: { y: 1, front: -0.06, back: 0.06, head: 0.1, legFold: 0.88, frontLegs: -1.1, backLegs: 0.8, tail: 0.35 },
-  // Touching down: front legs taking the weight, a little squash.
-  land: { y: 0.76, front: 0.16, back: -0.04, head: -0.1, legFold: 0.76, frontLegs: -0.2, backLegs: 0.25, tail: 0.55 },
-};
-
-interface DogView { jump: Jump['phase']; jumpScale: number; rig: DogRig; tag: CSS2DObject; key: string; facing: number; phase: number; pose: Pose; lastX: number; lastZ: number; speed: number; eye: THREE.Mesh; calm: THREE.Mesh; barks: number; pets: number; idle: Idle; size: number; pitch: number; chicken: boolean; flap: number; mud: MudCoat; lift: number; still: number }
+interface DogView { jump: Jump['phase']; jumpScale: number; rig: DogRig; tag: CSS2DObject; key: string; facing: number; phase: number; poses: Poses; pose: Pose; lastX: number; lastZ: number; speed: number; eye: THREE.Mesh; calm: THREE.Mesh; barks: number; pets: number; idle: Idle; size: number; pitch: number; chicken: boolean; flap: number; mud: MudCoat; lift: number; still: number }
 interface SheepView { rig: SheepRig; facing: number; phase: number; lastX: number; lastZ: number; speed: number; penned: boolean; hop: number; jitter: number; cast: CastRig | null }
 
 export class Entities {
@@ -217,7 +193,7 @@ export class Entities {
 
       // Pose: ease toward the posture's shape (snappily, mid-jump).
       const jumpPose = jump.phase === 'none' || (jump.phase === 'land' && jump.t > 0.55) ? null : jump.phase;
-      const want = POSES[d.frozen ? 'frozen' : jumpPose ?? (d.cower ? 'cower' : d.down ? 'down' : lobbyPose ?? d.posture)];
+      const want = v.poses[d.frozen ? 'frozen' : jumpPose ?? (d.cower ? 'cower' : d.down ? 'down' : lobbyPose ?? d.posture)];
       const pk = 1 - Math.exp(-dt * (jumpPose ? 18 : 8));
       for (const f of Object.keys(want) as (keyof Pose)[]) v.pose[f] += (want[f] - v.pose[f]) * pk;
       const p = v.pose;
@@ -244,7 +220,7 @@ export class Entities {
         leg.rotation.x = (isFront ? p.frontLegs : p.backLegs) + Math.sin(v.phase + ph) * amp;
         // In the air: front legs reach forward then down for the landing, back legs push off then trail.
         if (jump.phase === 'leap') leg.rotation.x = isFront ? -1.2 + 0.8 * jump.t : 0.55 + 0.45 * jump.t;
-        leg.scale.y = p.legFold;
+        leg.scale.y = isFront ? p.frontFold : p.backFold;
       });
       // The body's pitch: nose dips in the gather, up on the way up, down on the way over, level on landing.
       const pitch = jump.phase === 'gather' ? -0.1 * jump.t : jump.phase === 'leap' ? 0.42 * Math.cos(jump.t * Math.PI) : jump.phase === 'land' ? -0.16 * Math.max(0, 1 - jump.t * 2) : 0;
@@ -300,7 +276,8 @@ export class Entities {
     calm.position.y = 0.05;
     rig.root.add(calm);
     this.stage.scene.add(rig.root);
-    const v: DogView = { jump: 'none', jumpScale: 1, rig, tag, key, facing: d.rot, phase: 0, pose: { ...POSES.walk }, lastX: d.x, lastZ: d.z, speed: 0, eye, calm, barks: d.barks, pets: d.pets, idle: newIdle(), size: this.sizeOf(d.look.breed), pitch: this.pitchOf(d.look), chicken: d.look.breed === 'chicken', flap: 0, mud: mudCoat(rig, d.look.breed === 'chicken'), lift: 0, still: 0 };
+    const poses = posesFor(rig.frame);
+    const v: DogView = { jump: 'none', jumpScale: 1, rig, tag, key, facing: d.rot, phase: 0, poses, pose: { ...poses.walk }, lastX: d.x, lastZ: d.z, speed: 0, eye, calm, barks: d.barks, pets: d.pets, idle: newIdle(), size: this.sizeOf(d.look.breed), pitch: this.pitchOf(d.look), chicken: d.look.breed === 'chicken', flap: 0, mud: mudCoat(rig, d.look.breed === 'chicken'), lift: 0, still: 0 };
     this.dogs.set(d.id, v);
     return v;
   }

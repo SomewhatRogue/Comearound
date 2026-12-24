@@ -151,9 +151,8 @@ export class Party {
     this.onChange();
   }
 
-  /** Nobody to play with on a saved copy: don't offer it. */
-  available(): boolean {
-    return this.state !== 'off';
+  status(): { code: string; state: string } {
+    return { code: '', state: this.state };
   }
 
   key(): string {
@@ -162,9 +161,9 @@ export class Party {
 
   /** The lobby's "play with friends" block. */
   html(): string {
-    if (this.state === 'off') return '<p class="quiet">Solo: bot dogs work alongside you. Run about the meadow while you choose your dog.</p>';
+    if (this.state === 'off') return '<p><b>This copy is just you and the bot dogs.</b> On the website, this is where you invite friends: send them a link, they show up here with their dogs, and everything you start, you play together.</p>';
     if (this.state === 'guest') {
-      return `<div class="friends"><p>You're in <b>${esc(this.guestOf?.name ?? 'a friend')}</b>'s game. They pick the course and start it.</p><button class="chip" data-act="leave">Leave and play on my own</button></div>`;
+      return `<div class="friends"><p>You're in <b>${esc(this.guestOf?.name ?? 'a friend')}</b>'s game. They pick what you play and start it.</p><button class="chip" data-act="leave">Leave and play on my own</button></div>`;
     }
     const mine = this.guestCount ? `<p>${this.guestCount === 1 ? 'A friend has' : `${this.guestCount} friends have`} joined your game. You're the host: pick a course and start when ready.</p>` : '';
     const list = this.games.length

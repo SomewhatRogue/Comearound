@@ -7,8 +7,8 @@ import type { Look } from '../shared/protocol';
 import { breedScale, dogMesh } from './models';
 import type { Stage } from './scene';
 
-/** head: three-quarter head and shoulders. body: the whole dog. face: nose to nose. */
-export type Shot = 'head' | 'body' | 'face';
+/** head: three-quarter head and shoulders. body: the whole dog. face: nose to nose. badge: the head, close, for a small round picture. */
+export type Shot = 'head' | 'body' | 'face' | 'badge';
 /** Drawn at this many (CSS) pixels square, whatever size it's shown at. */
 const SIZE = 250;
 
@@ -49,7 +49,7 @@ export function takePortrait(stage: Stage): void {
   const rig = dogMesh(job.look);
   // The soft shadow blob is for grass, not for a portrait.
   rig.root.traverse((o) => { if (o instanceof THREE.Mesh && (o.material as THREE.Material).transparent) o.visible = false; });
-  rig.root.rotation.y = job.shot === 'face' ? 0.12 : job.shot === 'head' ? 0.62 : 1.05;
+  rig.root.rotation.y = job.shot === 'face' ? 0.12 : job.shot === 'head' || job.shot === 'badge' ? 0.62 : 1.05;
   if (job.shot === 'body') rig.head.rotation.y = -0.55;
   scene.add(rig.root);
   rig.root.updateMatrixWorld(true);
@@ -65,8 +65,8 @@ export function takePortrait(stage: Stage): void {
     rig.head.getWorldPosition(at);
     const s = breedScale(job.look.breed);
     at.y += job.shot === 'face' ? 0.02 * s : -0.02 * s;
-    if (job.shot === 'head') at.x += 0.06 * s;
-    wide = (job.shot === 'face' ? 0.52 : 0.82) * s * (job.look.breed === 'chicken' ? 1.1 : 1);
+    if (job.shot === 'head' || job.shot === 'badge') at.x += 0.06 * s;
+    wide = ({ face: 0.52, badge: 0.62, head: 0.82, body: 0.82 }[job.shot]) * s * (job.look.breed === 'chicken' ? 1.1 : 1);
   }
   const far = wide / (2 * Math.tan((cam.fov * Math.PI) / 360));
   cam.position.set(at.x, at.y + far * 0.1, at.z + far);

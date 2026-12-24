@@ -6,7 +6,7 @@
  * one, and the next snapshot (full state, every tick) brings it up to date.
  */
 import { COURSES, PRACTICE, TRIALS, type FieldDef } from '../shared/field';
-import { BREEDS, COLLARS, DEFAULT_COAT, DOG_BREEDS, EYES, coatsFor, type Breed } from '../shared/looks';
+import { BREEDS, COLLARS, DEFAULT_COAT, EYES, botLook, coatsFor, type Breed } from '../shared/looks';
 import { botSeats, type ClientMsg, type Look, type PrivateEvent, type ServerMsg } from '../shared/protocol';
 import { Rng } from '../shared/rng';
 import { DOG } from '../shared/tuning';
@@ -25,7 +25,6 @@ import { activeDogs, type Dog, type Room } from './state';
 import { privateView, publicView } from './view';
 
 export const TICK_HZ = 20;
-const BOT_NAMES = ['Biscuit', 'Juniper', 'Scout', 'Maple', 'Pepper', 'Waffles', 'Ziggy', 'Clover'];
 const LOBBY_GRACE_SEC = 30;
 /** A seat quiet this long is empty enough for its own player (same dog name) to take back. Clients say something every 3 s. */
 const SEAT_QUIET_SEC = 8;
@@ -179,8 +178,7 @@ export class GameRoom implements Room {
     if (fillBots) {
       for (let i = humans; i < want; i++) {
         const id = `p${this.nextId++}`;
-        const breed = DOG_BREEDS[(i + 2) % DOG_BREEDS.length];
-        const bot = blankDog(id, `bot-${id}`, { name: BOT_NAMES[i % BOT_NAMES.length], breed, coat: DEFAULT_COAT[breed], collar: COLLARS[(i + 3) % COLLARS.length], eyes: 'brown' });
+        const bot = blankDog(id, `bot-${id}`, botLook(i));
         bot.connected = true;
         this.dogs.set(id, bot);
       }
