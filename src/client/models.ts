@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { COATS, EYES, type Breed } from '../shared/looks';
+import { detail } from './dogdetail';
 import type { Look } from '../shared/protocol';
 
 import { chickenMesh } from './chicken';
@@ -53,7 +54,7 @@ export function blobShadow(r: number): THREE.Mesh {
   return blob;
 }
 
-interface BreedShape {
+export interface BreedShape {
   scale: number;
   leg: number;
   body: number;
@@ -168,7 +169,8 @@ export function dogMesh(look: Look): DogRig {
     const leg = group('leg');
     leg.position.set(side * s.girth * 0.55, -s.girth * 0.3, z);
     const L = s.leg + s.girth * 0.3;
-    leg.add(at(mesh(new THREE.CapsuleGeometry((0.055 * s.scale + 0.01) * legThick, L - 0.08, 3, 6), main), 0, -L / 2, 0));
+    leg.userData.radius = (0.055 * s.scale + 0.01) * legThick;
+    leg.add(at(mesh(new THREE.CapsuleGeometry(leg.userData.radius, L - 0.08, 3, 8), main), 0, -L / 2, 0));
     leg.add(at(mesh(new THREE.SphereGeometry(0.07, 6, 5), accent), 0, -L + 0.02, 0.03));
     if (s.fluff === 'poodle') leg.add(at(mesh(new THREE.IcosahedronGeometry(0.1, 1), main), 0, -L + 0.1, 0));
     parent.add(leg);
@@ -180,7 +182,9 @@ export function dogMesh(look: Look): DogRig {
   rig.scale.setScalar(s.scale);
   rig.position.y = hip * s.scale;
   const ears = head.children.filter((c) => c.name === 'ear');
-  return { root, rig, front, back, head, tail, legs, ears, hip: hip * s.scale, leg: s.leg };
+  const d: DogRig = { root, rig, front, back, head, tail, legs, ears, hip: hip * s.scale, leg: s.leg };
+  detail(d, look.breed, s, coat);
+  return d;
 }
 
 /** The top of a torso half in another colour: the same shape a touch bigger, showing only over the back. */
@@ -240,7 +244,7 @@ function addHead(head: THREE.Group, s: BreedShape, main: string, accent: string,
   const muzzle = mesh(new THREE.CapsuleGeometry(0.075, Math.max(0.01, s.snout), 3, 8), s.flatFace || s.darkMuzzle ? maskC : accent);
   muzzle.rotation.x = Math.PI / 2;
   head.add(at(muzzle, 0, -0.04, r * 0.7 + s.snout / 2));
-  if (!s.flatFace && !s.darkMuzzle) head.add(at(mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), accent), 0, 0.06, r * 0.8));
+  if (!s.flatFace && !s.darkMuzzle) head.add(at(blaze(accent), 0, 0.068, r * 0.73));
   head.add(at(mesh(new THREE.SphereGeometry(0.035, 6, 5), '#1b1414'), 0, -0.01, r * 0.75 + s.snout + 0.06));
   // Eyes: bright and slightly glowing, so blue eyes read from the camera.
   const eyeMat = mat(eyeColor, { emissive: eyeColor, emissiveIntensity: 0.45, roughness: 0.3 });
@@ -285,7 +289,13 @@ function addHead(head: THREE.Group, s: BreedShape, main: string, accent: string,
     head.add(ear);
   }
   if (s.fluff === 'poodle') head.add(at(mesh(new THREE.IcosahedronGeometry(0.12, 1), main), 0, 0.14, -0.02));
-  // Collar.
+}
+
+/** The stripe up the forehead, narrowing to nothing. */
+function blaze(color: string): THREE.Mesh {
+  const m = mesh(new THREE.CylinderGeometry(0.01, 0.034, 0.17, 5), color);
+  m.rotation.x = -0.42;
+  return m;
 }
 
 function addTail(tail: THREE.Group, s: BreedShape, main: string, accent: string): void {
@@ -341,7 +351,7 @@ const FACE = '#3b302b';
  */
 const baked = new Map<string, THREE.BufferGeometry>();
 export function fuse(part: THREE.Group, key?: string): void {
-  const kids = part.children.filter((k): k is THREE.Mesh => k instanceof THREE.Mesh && k.visible && k.material instanceof THREE.MeshStandardMaterial && !k.material.transparent);
+  const kids = part.children.filter((k): k is THREE.Mesh => k instanceof THREE.Mesh && k.visible && k.material instanceof THREE.MeshStandardMaterial && !k.material.transparent && k.material.side === THREE.FrontSide && !k.material.emissive.getHex());
   if (kids.length < 2) return;
   let geo = key ? baked.get(key) : undefined;
   if (!geo) {
@@ -356,6 +366,7 @@ export function fuse(part: THREE.Group, key?: string): void {
       return g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }));
     if (key) baked.set(key, geo);
+    else geo.userData.own = true;
   }
   part.remove(...kids);
   part.add(mesh(geo, mat('#ffffff', { vertexColors: true })));

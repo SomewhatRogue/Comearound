@@ -18,7 +18,7 @@ export function mudCoat(rig: DogRig, chicken: boolean): MudCoat {
     const s = new THREE.Mesh(sockGeo, m);
     // Just outside the leg itself, whatever breed (its first mesh is the leg).
     const limb = leg.children.find((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh);
-    const own = (limb?.geometry as THREE.CapsuleGeometry | undefined)?.parameters?.radius;
+    const own = (leg.userData.radius as number | undefined) ?? (limb?.geometry as THREE.CapsuleGeometry | undefined)?.parameters?.radius;
     const r = (own ?? (chicken ? 0.02 : 0.05)) + (chicken ? 0.01 : 0.014);
     s.scale.set(r, rig.leg * 0.5, r);
     s.userData.leg = rig.leg;

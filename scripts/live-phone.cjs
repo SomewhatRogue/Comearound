@@ -13,6 +13,12 @@ const FREEZE = () => {
     send(d) { if (!this.__zombie) super.send(d); }
   };
 };
+/** From the signpost (backing out of any open sheet first), tap an arm: friends, play, versus or dog. */
+const menu = async (p, v) => {
+  if (await p.evaluate(() => !!document.body.dataset.sheet)) await p.click('#lobby .x');
+  await p.click(v === 'drive' ? '#home [data-act="drive"]' : `#home [data-v="${v}"]`);
+};
+
 (async () => {
   const out = { site: SITE, t: {} };
   const t0 = Date.now(); const at = (k) => (out.t[k] = +((Date.now() - t0) / 1000).toFixed(1));
@@ -29,7 +35,7 @@ const FREEZE = () => {
   const humans = (p) => p.evaluate(() => (window.__GAME_STATE__.pub?.dogs ?? []).filter((d) => !d.bot && d.connected).map((d) => d.look.name).sort().join(','));
   try {
     const h = await page('PhoneHost');
-    await h.click('#hubbar [data-v="friends"]');
+    await menu(h, 'friends');
     await h.click('[data-act="join"][data-v="friends"]');
     await h.waitForFunction(() => window.__party.state === 'host', null, { timeout: 30000 });
     const code = await h.evaluate(() => new URL(location.href).searchParams.get('room'));

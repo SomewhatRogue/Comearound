@@ -51,6 +51,12 @@ const FREEZE = () => {
   };
 };
 
+/** From the signpost (backing out of any open sheet first), tap an arm: friends, play, versus or dog. */
+const menu = async (p, v) => {
+  if (await p.evaluate(() => !!document.body.dataset.sheet)) await p.click('#lobby .x');
+  await p.click(v === 'drive' ? '#home [data-act="drive"]' : `#home [data-v="${v}"]`);
+};
+
 (async () => {
   let browser;
   const report = { ok: false, scenarios: {}, errors: [] };
@@ -81,7 +87,7 @@ const FREEZE = () => {
     const humans = (p) => p.evaluate(() => (window.__GAME_STATE__.pub?.dogs ?? []).filter((d) => !d.bot && d.connected).map((d) => d.look.name).sort().join(','));
     const host = async (port, name) => {
       const p = await open(port, name);
-      await p.click('#hubbar [data-v="friends"]');
+      await menu(p, 'friends');
       await p.click('[data-act="join"][data-v="friends"]');
       await p.waitForFunction(() => window.__party.state === 'host', null, { timeout: 20000 });
       return { p, code: await p.evaluate(() => new URL(location.href).searchParams.get('room')) };
@@ -89,7 +95,7 @@ const FREEZE = () => {
     const joinByLink = (port, name, code) => open(port, name, `&room=${code}`);
     const joinByCode = async (port, name, code) => {
       const p = await open(port, name);
-      await p.click('#hubbar [data-v="friends"]');
+      await menu(p, 'friends');
       await p.click('[data-act="join"][data-v="friends"]');
       await p.waitForSelector('#code-input', { timeout: 20000 });
       await p.fill('#code-input', code.toLowerCase());
@@ -124,11 +130,12 @@ const FREEZE = () => {
       s.hostSees = await humans(h);
       s.friendsSee = [await humans(f1), await humans(f2)];
       s.friendMoved = await steer(h, f2, 'Ava');
+      if (process.env.PICS) for (const [q, n] of [[h, 'host'], [f2, 'guest']]) { await q.setViewportSize({ width: 393, height: 780 }); await q.waitForTimeout(600); await q.screenshot({ path: `${process.env.PICS}/online-${n}.png` }); await menu(q, 'play'); await q.screenshot({ path: `${process.env.PICS}/online-${n}-play.png` }); await q.setViewportSize({ width: 1000, height: 640 }); }
       // A pat from a friend reaches the host's room (and everyone sees it).
       const kyleId = await h.evaluate(() => window.__GAME_STATE__.me.you);
       await f1.evaluate((id) => window.__game_actions__.send({ t: 'pet', id }), kyleId);
       s.patSeen = await f2.waitForFunction((id) => window.__GAME_STATE__.pub.dogs.find((d) => d.id === id)?.pets === 1, kyleId, { timeout: 8000 }).then(() => true).catch(() => false);
-      await h.click('#hubbar [data-v="play"]');
+      await menu(h, 'play');
       await h.click('[data-act="start"]');
       await Promise.all([f1, f2].map((f) => f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing', null, { timeout: 30000 })));
       s.friendsInRun = true;
@@ -205,7 +212,7 @@ const FREEZE = () => {
       const f = await joinByLink(PORT_MEM, 'Sam', code);
       await asGuest(f);
       await hostHas(h, 1);
-      await h.click('#hubbar [data-v="play"]');
+      await menu(h, 'play');
       await h.click('[data-act="start"]');
       await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing', null, { timeout: 30000 });
       const seat = await f.evaluate(() => window.__GAME_STATE__.me.you);
@@ -237,8 +244,9 @@ const FREEZE = () => {
     // room over and carries the run on from the last snapshot it saw. Nobody lands in a lobby.
     const runState = (p) => p.evaluate(() => { const g = window.__GAME_STATE__; return { phase: g.pub.phase, field: g.pub.fieldId, you: g.me?.you, party: window.__party.state }; });
     const startRun = async (h, fs) => {
-      await h.click('#hubbar [data-v="play"]');
-      await h.click('[data-act="start"]');
+      await menu(h, 'drive');
+      if (process.env.PICS) await h.screenshot({ path: `${process.env.PICS}/online-drive.png` });
+      await h.click('[data-act="go"]');
       await Promise.all(fs.map((f) => f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing', null, { timeout: 30000 })));
       await h.waitForTimeout(3000);
     };
@@ -251,7 +259,7 @@ const FREEZE = () => {
       const hp = await ctx.newPage();
       await hp.goto(`http://127.0.0.1:${PORT_MEM}/?lowfx&norender&name=Kyle`, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await hp.waitForFunction(() => window.__party, null, { timeout: 60000 });
-      await hp.click('#hubbar [data-v="friends"]');
+      await menu(hp, 'friends');
       await hp.click('[data-act="join"][data-v="friends"]');
       await hp.waitForFunction(() => window.__party.state === 'host', null, { timeout: 20000 });
       const code = await hp.evaluate(() => new URL(location.href).searchParams.get('room'));
@@ -331,8 +339,7 @@ const FREEZE = () => {
       const f = await joinByCode(PORT_CUT, 'Sam', code);
       await asGuest(f);
       await hostHas(h, 1);
-      await h.click('#hubbar [data-v="play"]');
-      await h.click('[data-act="tab"][data-v="versus"]');
+      await menu(h, 'versus');
       await h.click('[data-act="start"]');
       // The host's own game starts at once (it runs the room): if not, the click went astray.
       await h.waitForFunction(() => window.__GAME_STATE__.pub.phase !== 'lobby', null, { timeout: 5000 }).catch(() => { throw new Error('V: the host pressed Start but its own game did not start'); });
@@ -359,7 +366,7 @@ const FREEZE = () => {
       const hp = await ctx.newPage();
       await hp.goto(`http://127.0.0.1:${PORT_MEM}/?lowfx&norender&name=Kyle`, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await hp.waitForFunction(() => window.__party, null, { timeout: 60000 });
-      await hp.click('#hubbar [data-v="friends"]');
+      await menu(hp, 'friends');
       await hp.click('[data-act="join"][data-v="friends"]');
       await hp.waitForFunction(() => window.__party.state === 'host', null, { timeout: 20000 });
       const code = await hp.evaluate(() => new URL(location.href).searchParams.get('room'));

@@ -34,6 +34,12 @@ let browser: any = null;
 const state = (p: Page) => p.evaluate(() => (window as any).__GAME_STATE__);
 const meIn = (st: any) => st.pub.dogs.find((d: any) => d.id === st.me.you);
 
+/** From the signpost (backing out of any open sheet first), tap an arm: friends, play, versus or dog. */
+const menu = async (p: any, v: string) => {
+  if (await p.evaluate(() => !!document.body.dataset.sheet)) await p.click('#lobby .x');
+  await p.click(v === 'drive' ? '#home [data-act="drive"]' : `#home [data-v="${v}"]`);
+};
+
 async function main() {
   mkdirSync('shots', { recursive: true });
   await until('server', async () => (await fetch(`http://localhost:${PORT}/__report?room=x`)).ok);
@@ -45,7 +51,7 @@ async function main() {
     const errors: string[] = [];
     page.on('pageerror', (e: Error) => errors.push(e.message));
     page.on('console', (m: any) => m.type() === 'error' && errors.push(m.text()));
-    await page.goto(`http://localhost:${PORT}/?room=${ROOM}&as=${as}&name=${name}${opts.breed ? `&breed=${opts.breed}` : ''}${opts.render ? '' : '&lowfx&norender'}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
+    await page.goto(`http://localhost:${PORT}/?room=${ROOM}&as=${as}&name=${name}${opts.breed ? `&breed=${opts.breed}` : ''}${opts.phone ? '&meadow' : ''}${opts.render ? '' : '&lowfx&norender'}`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await until(`${name} ready`, async () => (await state(page))?.pub);
     return { page, errors };
   };
@@ -90,7 +96,7 @@ async function main() {
   await phone.page.screenshot({ path: 'shots/1b-phone-lobby.png' });
   mark(`phone stick moved +${phoneMoved.toFixed(2)} m`);
 
-  await host.page.click('#hubbar [data-v="play"]');
+  await menu(host.page, 'play');
   await host.page.click('[data-act="course"][data-v="gentle"]');
   await host.page.click('[data-act="start"]');
   await until('intro', async () => (await state(host.page)).pub.phase === 'intro');

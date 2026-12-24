@@ -2,6 +2,27 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: one front door, and a dog creator worth looking at (Claude Opus 5.6)
+
+Kyle: the main menu is still janky and the dog creator could be more beautiful (he likes the drive).
+- **The signpost** (`client/home.ts`, `home.css`): the main menu is a painted fingerpost in the valley,
+  one arm each for The Long Drive, Trials, Versus, Friends, My dog and The meadow, with your dog (and
+  your friends' dogs) walking the flock behind it. It replaces both the drive's title card and the old
+  hub bar over the meadow, for every build. No HUD, no tips on top of it.
+- **Everything opens over the same scene.** `freeSpace` / `frameFree` in `main.ts` slide the camera's
+  view so what matters sits in whatever part of the screen the sheet leaves clear.
+- **The dog creator** (`creator.ts`, `portraits.ts`, `valley/stand.ts`): your dog on a stone in evening
+  light. Drag to turn, tap to pat, type over the name. Choices are pictures taken with the game's
+  own renderer (one a frame, kept), so a coat is shown on your breed with your eyes and collar.
+- **Dogs have more dog in them** (`dogdetail.ts`): neck, haunches, eyebrows, cheeks, jaw, tongue, a
+  glint in the eye; the collie gets its white collar. Then each moving part is baked to one mesh, so
+  they cost less to draw than before. Black is a cool dark grey so its shape reads.
+- **With friends, The Long Drive asks first** (who's who, and bot dogs in or out). Alone it just starts.
+- **Bug fixed:** after typing a friend's code the Friends sheet kept showing your old room and called
+  you the host: it never redrew while the box had focus. The box now lets go when you join, and the
+  sheet catches up.
+- The meadow (agility, running about) is an arm of its own, with one button back.
+
 ## 2026-12-23: The Long Drive, first stretch (Claude Opus 5.6)
 
 Kyle: take what we made as the MVP and see what's possible; yes to one long drive down a valley, and

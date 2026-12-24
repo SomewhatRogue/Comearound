@@ -1,4 +1,4 @@
-"""The Long Drive preview as one full page: VITE_DRIVE=1 npx vite build -c vite.solo.config.ts, then
+"""The preview as one full page: npx vite build -c vite.solo.config.ts, then
 python3 scripts/drive-preview.py OUT.html"""
 import re, sys
 s = open('dist-solo/index.html', encoding='utf-8').read()

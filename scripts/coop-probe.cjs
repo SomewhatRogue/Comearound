@@ -1,4 +1,10 @@
 const { chromium } = require('playwright');
+/** From the signpost (backing out of any open sheet first), tap an arm: friends, play, versus or dog. */
+const menu = async (p, v) => {
+  if (await p.evaluate(() => !!document.body.dataset.sheet)) await p.click('#lobby .x');
+  await p.click(v === 'drive' ? '#home [data-act="drive"]' : `#home [data-v="${v}"]`);
+};
+
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1100, height: 700 } });
@@ -24,7 +30,7 @@ const { chromium } = require('playwright');
   const after = await host.evaluate(() => { const d = [...window.__solo_room.dogs.values()].find((d) => d.look.name === 'Sam'); return [d.x, d.barks]; });
   console.log('Sam moved', before, '->', after);
   // Host starts the gentle trials; guest should see the run.
-  await host.click('#hubbar [data-v="play"]');
+  await menu(host, 'play');
   await host.click('[data-act="course"][data-v="gentle"]');
   await host.click('[data-act="start"]');
   await wait(guest, () => window.__GAME_STATE__.pub.phase === 'playing', null, 30000);

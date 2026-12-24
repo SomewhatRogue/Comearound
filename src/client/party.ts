@@ -151,6 +151,11 @@ export class Party {
     this.onChange();
   }
 
+  /** Nobody to play with on a saved copy: don't offer it. */
+  available(): boolean {
+    return this.state !== 'off';
+  }
+
   key(): string {
     return JSON.stringify([this.state, this.games, this.guestOf?.peer, this.guestCount]);
   }

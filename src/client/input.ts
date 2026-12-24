@@ -193,9 +193,9 @@ export class Input {
       if (document.visibilityState !== 'hidden') return;
       if (this.stick.id !== null) end(this.stick.id);
     });
-    // The page itself never scrolls or zooms under a thumb.
+    // The page itself never scrolls or zooms under a thumb. Anything that should scroll must be named here.
     document.addEventListener('touchmove', (e) => {
-      if (!(e.target as HTMLElement).closest?.('.side, .sheet')) e.preventDefault();
+      if (!(e.target as HTMLElement).closest?.('.side, .sheet, .rack')) e.preventDefault();
     }, opts);
   }
 

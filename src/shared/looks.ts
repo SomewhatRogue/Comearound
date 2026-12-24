@@ -20,7 +20,7 @@ export const BREED_NAMES: Record<Breed, string> = {
 export const COATS: { id: string; name: string; main: string; accent: string; mask: string; saddle?: string }[] = [
   { id: 'black-tan', name: 'Black and tan', main: '#b8773a', accent: '#d8a866', mask: '#1e1a17', saddle: '#1e1a17' },
   { id: 'sable', name: 'Sable', main: '#8f6a3e', accent: '#c79a62', mask: '#2a2219', saddle: '#4a3a28' },
-  { id: 'black-white', name: 'Black and white', main: '#232328', accent: '#f6f3ec', mask: '#232328' },
+  { id: 'black-white', name: 'Black and white', main: '#33343f', accent: '#f8f4ea', mask: '#2e2f39' },
   { id: 'wolf-grey', name: 'Wolf grey', main: '#9a958c', accent: '#d9d4c8', mask: '#2b2b30' },
   { id: 'fawn-mask', name: 'Fawn, black mask', main: '#c08a4a', accent: '#d9a866', mask: '#231c18' },
   { id: 'apricot', name: 'Golden apricot', main: '#e2a65e', accent: '#f2c98e', mask: '#d4954f' },

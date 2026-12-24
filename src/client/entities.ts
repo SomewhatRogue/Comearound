@@ -83,6 +83,8 @@ export class Entities {
     return [...[...this.pos.values()].map((p) => ({ x: p.x, z: p.z, r: 0.85 })), ...[...this.sheepPos.values()].map((p) => ({ x: p.x, z: p.z, r: 0.6 }))];
   }
 
+  /** Stood on something this high (the dog creator's stone). */
+  perch = 0;
   /** Name tags that would sit on top of each other: whoever is up to something wins, then Duchess, then the rest. */
   tidyTags(): void {
     const cam = this.stage.camera;
@@ -172,7 +174,7 @@ export class Entities {
       // Standing on the lie of the land.
       root.position.y = heightAt(this.field, root.position.x, root.position.z);
       // Up on an agility table: a quick hop up (and down off it).
-      const table = this.field.agility?.some((q) => onTable(q, root.position.x, root.position.z)) ? AG.tableH : 0;
+      const table = this.field.agility?.some((q) => onTable(q, root.position.x, root.position.z)) ? AG.tableH : this.perch;
       v.lift += (table - v.lift) * Math.min(1, dt * 14);
       root.position.y += v.lift + Math.sin(Math.min(1, Math.abs(table - v.lift) / AG.tableH) * Math.PI) * 0.18;
       const moved = Math.hypot(root.position.x - v.lastX, root.position.z - v.lastZ) / Math.max(dt, 1e-3);
@@ -210,7 +212,8 @@ export class Entities {
       v.pets = d.pets;
       idle.happy = Math.max(0, idle.happy - dt);
       idle.poof = Math.max(0, idle.poof - dt);
-      const lobbyPose = waiting && !idle.happy ? ({ sit: 'sit', lie: 'down', bow: 'bow', stand: null } as const)[idle.act] : null;
+      // (On the creator's stone, sitting is charming; lying down hides what you're choosing.)
+      const lobbyPose = waiting && !idle.happy ? ({ sit: 'sit', lie: this.perch ? 'sit' : 'down', bow: 'bow', stand: null } as const)[idle.act] : null;
 
       // Pose: ease toward the posture's shape (snappily, mid-jump).
       const jumpPose = jump.phase === 'none' || (jump.phase === 'land' && jump.t > 0.55) ? null : jump.phase;
@@ -306,6 +309,8 @@ export class Entities {
     const v = this.dogs.get(id);
     if (!v) return;
     this.stage.scene.remove(v.rig.root);
+    // Its own baked shapes go with it (the shared ones stay).
+    v.rig.root.traverse((o) => { if (o instanceof THREE.Mesh && o.geometry.userData.own) o.geometry.dispose(); });
     v.tag.element.remove();
     this.dogs.delete(id);
     this.pos.delete(id);

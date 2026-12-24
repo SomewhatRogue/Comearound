@@ -1,18 +1,20 @@
 /**
- * Panels: the lobby (your dog, the mode), the Esc menu (how to herd), the score card after each
+ * Panels: the main menu and its sheets, the Esc menu (how to herd), the score card after each
  * field, and the results with the leaderboard. Each renders only when its inputs change; buttons
  * use data-act attributes and one listener.
  */
 import { COURSES, fieldById, type CourseId } from '../shared/field';
 import { DEFAULT_COAT, type Breed } from '../shared/looks';
-import { botsPick, dogSheet, friendsSheet, hubBar, playSheet, type PlayTab, type Sheet } from './hub';
+import { Creator } from './creator';
+import { homeHtml, homeLine } from './home';
+import { botsPick, driveSheet, friendsSheet, trialsSheet, versusSheet, type PlayState, type Sheet } from './hub';
 import type { ClientMsg, FieldScore, Look, Mode, PrivateView, PublicView } from '../shared/protocol';
 import { TEAM_NAMES } from './scene';
 /** Extra lobby lines from whichever online layer is running (friends on the page, or an online room). */
-export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
+export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; available?(): boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
 import { sfx } from './sfx';
 import { bark } from './sounds';
-import { castList, rollHtml, titleHtml } from './valley/hud';
+import { castList, rollHtml } from './valley/hud';
 /** Whether sound and music are on, for the menu (main.ts fills these in). */
 export const audioState = { sound: () => true, music: () => true };
 
@@ -24,14 +26,15 @@ const store = {
 
 export class Panels {
   menuOpen = false;
-  /** The hub sheet that's open (My dog, Friends, Play), or none: run about the meadow. */
+  /** The main menu (the signpost in the valley), or out running about the meadow. */
+  home = true;
+  /** What's open on top of the main menu, if anything. */
   sheet: Sheet | null = null;
-  private keys = { lobby: '', modal: '', bar: '' };
-  /** The Play sheet: its section, and the course the host has picked. */
-  private tab: PlayTab = 'trials';
-  private course: CourseId = 'drive';
-  /** The Long Drive's title screen, over the valley (the preview build opens on it). */
-  titled = false;
+  private keys = { lobby: '', modal: '', bar: '', home: '', dog: '' };
+  /** The course the host has picked for the trials. */
+  private course: CourseId = 'gentle';
+  /** The dog creator (how far you've turned your dog, pats). */
+  readonly creator = new Creator((l) => this.setLook(l));
   /** Bot dogs fill the empty spots (the host's choice, remembered in this browser). */
   private bots = store.get('tac-bots') !== '0';
   private bests: Record<CourseId, number> = { drive: Number(store.get('tac-best-drive') ?? 0) || 0, gentle: Number(store.get('tac-best-trials') ?? 0) || 0, tricky: Number(store.get('tac-best-tricky') ?? 0) || 0, wild: Number(store.get('tac-best-wild') ?? 0) || 0, challenge: Number(store.get('tac-best-challenge') ?? 0) || 0, highland: Number(store.get('tac-best-highland') ?? 0) || 0 };
@@ -64,7 +67,7 @@ export class Panels {
 
   /** Draw the panels afresh (the friends list changed, or you joined someone's game). */
   refresh(): void {
-    this.keys = { lobby: '', modal: '', bar: '' };
+    this.keys = { lobby: '', modal: '', bar: '', home: '', dog: this.keys.dog };
   }
 
   private setLook(l: Look, rerender = true): void {
@@ -87,7 +90,6 @@ export class Panels {
       bark(this.look, 0.7);
     }
     if (act === 'sheet') this.open(v ? (this.sheet === v ? null : (v as Sheet)) : null);
-    if (act === 'tab') [this.tab, this.keys.lobby] = [v as PlayTab, ''];
     if (act === 'course') [this.course, this.keys.lobby] = [v as CourseId, ''];
     if (act === 'bots') {
       this.bots = v ? v === 'on' : !this.bots;
@@ -98,16 +100,14 @@ export class Panels {
       this.send({ t: 'noBots' });
       this.menuOpen = false;
     }
-    if (act === 'drive') {
-      this.titled = false;
-      this.startPick('drive');
-    }
-    if (act === 'untitle') {
-      this.titled = false;
-      this.open((v || null) as Sheet | null);
-    }
-    // What's picked, not what the button said when it was drawn: a quick tap can beat the redraw.
-    if (act === 'start') this.startPick(this.tab === 'versus' ? 'versus' : this.course);
+    // Alone, straight off you go. With friends about, who's coming and whether bots do too comes first.
+    if (act === 'drive') this.canBots ? this.open('drive') : this.startPick('drive');
+    if (act === 'go') this.startPick('drive');
+    if (act === 'meadow') [this.home, this.sheet] = [false, null];
+    if (act === 'home') [this.home, this.sheet] = [true, null];
+    if (act === 'help') this.menuOpen = true;
+    if (act === 'audio') document.dispatchEvent(new CustomEvent('toggle-audio', { detail: v }));
+    if (act === 'start') this.startPick(v === 'versus' ? 'versus' : this.course);
     if (act === 'again') this.startPick(v as CourseId | 'versus');
     if (act === 'copy') void navigator.clipboard?.writeText(location.href).catch(() => {});
     if (act === 'close') this.menuOpen = false;
@@ -121,7 +121,12 @@ export class Panels {
     if (act === 'rejoin') this.party?.rejoin?.();
     if (act === 'norejoin') this.party?.dismissRejoin?.();
     if (act === 'copydetails') this.party?.copyDetails?.();
-    if (act === 'joincode') this.party?.joinCode?.((document.getElementById('code-input') as HTMLInputElement | null)?.value ?? '');
+    if (act === 'joincode') {
+      const box = document.getElementById('code-input') as HTMLInputElement | null;
+      // Done typing: the sheet can redraw (and a phone puts its keyboard away).
+      box?.blur();
+      this.party?.joinCode?.(box?.value ?? '');
+    }
     if (act === 'endField') {
       this.send({ t: 'endField' });
       this.menuOpen = false;
@@ -140,35 +145,63 @@ export class Panels {
 
   render(pub: PublicView, me: PrivateView): void {
     const lobby = document.getElementById('lobby')!;
-    if (pub.phase !== 'lobby') this.titled = false;
-    const title = document.getElementById('title')!;
-    if (title.hidden === this.titled) {
-      title.hidden = !this.titled;
-      title.innerHTML = this.titled ? titleHtml(!!this.party) : '';
-      document.body.classList.toggle('titled', this.titled);
-    }
-    const inHub = pub.phase === 'lobby' && !this.titled;
-    const sheet = inHub ? this.sheet : null;
-    const lk = sheet ? JSON.stringify([sheet, this.look, pub.dogs.map((d) => [d.look, d.connected, d.bot]), pub.hostId === me.you, this.tab, this.course, this.bots, this.party?.key()]) : 'off';
-    if (lk !== this.keys.lobby) {
-      this.keys.lobby = lk;
-      const typing = ['name-input', 'code-input'].includes(document.activeElement?.id ?? '');
-      if (!typing) lobby.innerHTML = sheet ? this.sheetHtml(sheet, pub, me) : '';
-      lobby.style.display = sheet ? '' : 'none';
-      lobby.dataset.sheet = sheet ?? '';
-      document.body.classList.toggle('panel-open', !!sheet);
-    }
-    // The hub's buttons, along the top.
-    const bar = document.getElementById('hubbar')!;
+    // Back from a run, you're at the signpost again.
+    if (pub.phase !== 'lobby') [this.home, this.sheet] = [true, null];
+    const inLobby = pub.phase === 'lobby';
+    const home = inLobby && this.home;
+    const sheet = home ? this.sheet : null;
+    const host = pub.hostId === me.you;
     const humans = pub.dogs.filter((d) => !d.bot && d.connected).length;
-    const offer = inHub ? this.party?.rejoinOffer?.() ?? null : null;
-    const bk = inHub ? JSON.stringify([this.look.breed, sheet, humans, offer]) : 'off';
+
+    const post = document.getElementById('home')!;
+    const offer = home ? this.party?.rejoinOffer?.() ?? null : null;
+    const hk = home ? JSON.stringify([this.look, humans, host, pub.hostId, offer, this.party?.available?.() ?? !!this.party]) : 'off';
+    if (hk !== this.keys.home) {
+      const was = this.keys.home;
+      this.keys.home = hk;
+      post.innerHTML = home ? homeHtml({ look: this.look, humans, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', friends: this.party?.available?.() ?? !!this.party, offer, best: this.bests.drive }) : '';
+      post.hidden = !home;
+      // The arms swing out when you arrive, not every time something on them changes.
+      post.classList.toggle('arrive', home && (was === 'off' || was === ''));
+      document.body.classList.toggle('home', home);
+      document.dispatchEvent(new Event('audio-shown'));
+    }
+    if (home) {
+      const line = homeLine(performance.now() / 1000);
+      const el = document.getElementById('home-line')!;
+      if (el.dataset.line !== line) {
+        el.dataset.line = line;
+        el.innerHTML = `<span>${line}</span>`;
+      }
+    }
+    document.body.dataset.sheet = sheet ?? '';
+
+    const dk = sheet === 'dog' ? JSON.stringify(this.look) : 'off';
+    if (dk !== this.keys.dog) {
+      this.keys.dog = dk;
+      this.creator.show(sheet === 'dog' ? this.look : null);
+    }
+    const panel = sheet === 'dog' ? null : sheet;
+    const lk = panel ? JSON.stringify([panel, pub.dogs.map((d) => [d.look, d.connected, d.bot]), host, this.course, this.bots, this.party?.key()]) : 'off';
+    // Never redraw a box someone's typing in; it catches up the moment they're done.
+    const typing = !!panel && lobby.dataset.sheet === panel && document.activeElement?.id === 'code-input';
+    if (lk !== this.keys.lobby && !typing) {
+      const same = lobby.dataset.sheet === panel;
+      const top = same ? lobby.scrollTop : 0;
+      this.keys.lobby = lk;
+      lobby.innerHTML = panel ? this.sheetHtml(panel, pub, me) : '';
+      lobby.style.display = panel ? '' : 'none';
+      lobby.dataset.sheet = panel ?? '';
+      lobby.scrollTop = top;
+      document.body.classList.toggle('panel-open', !!panel);
+    }
+    // Out in the meadow: one button, back to the signpost.
+    const bar = document.getElementById('hubbar')!;
+    const bk = inLobby && !home ? 'on' : 'off';
     if (bk !== this.keys.bar) {
       this.keys.bar = bk;
-      // Just back after a crash (or opened the site afresh): the way back into the friends' game, front and centre.
-      const back = offer ? `<div class="rejoin-offer"><span>${esc(offer)}</span><button class="chip on" data-act="rejoin">Rejoin</button><button class="link" data-act="norejoin" aria-label="No thanks">&times;</button></div>` : '';
-      bar.innerHTML = inHub ? `<div class="hub-row">${hubBar(this.look, sheet, humans > 1 ? `${humans} here` : '')}</div>${back}` : '';
-      bar.hidden = !inHub;
+      bar.innerHTML = bk === 'on' ? '<button class="hub-btn" data-act="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back to the signpost</button>' : '';
+      bar.hidden = bk !== 'on';
     }
     this.recordBest(pub);
     const modal = document.getElementById('modal')!;
@@ -204,15 +237,15 @@ export class Panels {
   }
 
   private sheetHtml(sheet: Sheet, pub: PublicView, me: PrivateView): string {
-    if (sheet === 'dog') return dogSheet(this.look);
     if (sheet === 'friends') return friendsSheet(pub, me, this.party ? (this.solo ? this.party.html() : this.party.html(pub, me)) : null, this.room);
-    return playSheet(pub, me, { tab: this.tab, course: this.course, bots: this.bots, showBots: this.canBots, bests: this.bests });
+    const st: PlayState = { course: this.course, bots: this.bots, showBots: this.canBots, bests: this.bests };
+    return sheet === 'versus' ? versusSheet(pub, me, st) : sheet === 'drive' ? driveSheet(pub, me, st) : trialsSheet(pub, me, st);
   }
 
   private resultsHtml(pub: PublicView, me: PrivateView): string {
     const host = pub.hostId === me.you;
     const again = host
-      ? `${this.canBots ? botsPick(pub, pub.mode, this.bots) : ''}<div class="row"><button class="big" data-act="again" data-v="${pub.mode === 'versus' ? 'versus' : pub.course}">Play again</button><button class="big alt" data-act="lobby">Back to the lobby</button></div>`
+      ? `${this.canBots ? botsPick(pub, pub.mode, this.bots) : ''}<div class="row"><button class="big" data-act="again" data-v="${pub.mode === 'versus' ? 'versus' : pub.course}">Play again</button><button class="big alt" data-act="lobby">Main menu</button></div>`
       : '<p class="quiet">The host picks what happens next.</p>';
     if (pub.mode === 'versus') {
       const [a, b] = [runTotal(pub.fieldScores, 0), runTotal(pub.fieldScores, 1)];
@@ -281,7 +314,7 @@ function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
   const botCount = pub.dogs.filter((d) => d.bot).length;
   const sendHome = canBots && botCount ? `<button class="big alt" data-act="nobots">Send the bot dog${botCount > 1 ? 's' : ''} home</button>` : '';
   const hostTools = host
-    ? `<div class="host"><h3>Host</h3>${sendHome}${pub.phase === 'playing' ? '<button class="big alt" data-act="endField">End this field now</button>' : ''}<button class="big danger" data-act="lobby">Back to the lobby</button></div>`
+    ? `<div class="host"><h3>Host</h3>${sendHome}${pub.phase === 'playing' ? '<button class="big alt" data-act="endField">End this field now</button>' : ''}<button class="big danger" data-act="lobby">Stop and go to the main menu</button></div>`
     : '';
   const on = (k: 'sound' | 'music') => audioState[k]();
   const chip = (k: 'sound' | 'music', name: string) => `<button class="chip ${on(k) ? 'on' : ''}" data-act="toggle" data-v="${k}">${name}: ${on(k) ? 'on' : 'off'}</button>`;

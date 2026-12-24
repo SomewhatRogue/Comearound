@@ -40,6 +40,12 @@ const FREEZE = () => {
 
 const get = (p) => new Promise((r) => http.get(`http://127.0.0.1:${PORT}${p}`, (res) => (res.resume(), r(res.statusCode))).on('error', () => r(0)));
 
+/** From the signpost (backing out of any open sheet first), tap an arm: friends, play, versus or dog. */
+const menu = async (p, v) => {
+  if (await p.evaluate(() => !!document.body.dataset.sheet)) await p.click('#lobby .x');
+  await p.click(v === 'drive' ? '#home [data-act="drive"]' : `#home [data-v="${v}"]`);
+};
+
 (async () => {
   const report = { ok: false, seed: SEED, secs: SECS, players: PLAYERS, violations: [], counts: {}, errors: [] };
   let browser;
@@ -85,7 +91,7 @@ const get = (p) => new Promise((r) => http.get(`http://127.0.0.1:${PORT}${p}`, (
 
     // The first host makes the room; everyone else joins by link.
     await open(players[0], '');
-    await players[0].page.click('#hubbar [data-v="friends"]');
+    await menu(players[0].page, 'friends');
     await players[0].page.click('[data-act="join"][data-v="friends"]');
     await players[0].page.waitForFunction(() => window.__party.state === 'host', null, { timeout: 20000 });
     code = await players[0].page.evaluate(() => new URL(location.href).searchParams.get('room'));

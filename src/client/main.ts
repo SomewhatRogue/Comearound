@@ -27,6 +27,8 @@ import { Minimap } from './minimap';
 import { IntroTour } from './intro';
 import { DriveCamera } from './valley/camera';
 import { titleWalk } from './valley/title';
+import { PERCH, STAND_DAY, Stand } from './valley/stand';
+import { takePortrait } from './portraits';
 import { DriveHud } from './valley/hud';
 import { groundAt } from './valley/ground';
 import { MOOD, VALLEY, trackAt } from '../shared/valley';
@@ -35,6 +37,7 @@ import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/600.css';
 import '@fontsource/fredoka/700.css';
 import './style.css';
+import './home.css';
 
 const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -113,8 +116,7 @@ const net = new SwitchNet(local ?? new Net(room, token, () => look));
 // The shareable page: friends who have it open can join each other's games over the viewer's live room.
 const party = solo && local ? new Party(local, net, () => look, token) : online && local ? new Online(room, token, local, net, () => look) : null;
 const panels = new Panels((m) => net.send(m), look, (l) => { look = l; store.set('tac-dog', JSON.stringify(l)); }, room, solo, party);
-// The Long Drive's preview opens on its own title screen (not when you followed a friend's link).
-panels.titled = (import.meta.env.VITE_DRIVE === '1' || params.has('drive')) && !params.get('room');
+if (params.has('meadow')) panels.home = false;
 if (party) {
   party.onChange = () => panels.refresh();
   void party.start();
@@ -135,6 +137,7 @@ const showAudio = (btn: HTMLElement, on: boolean, name: string) => {
   btn.querySelector('.lbl')!.textContent = `${name} ${on ? 'on' : 'off'}`;
   btn.setAttribute('aria-pressed', String(on));
   btn.title = `${name} ${on ? 'on' : 'off'}${name === 'Sound' ? ' (M)' : ''}`;
+  document.querySelector(`#home .tool[data-v="${name.toLowerCase()}"]`)?.classList.toggle('is-off', !on);
   // The menu's buttons show the same.
   for (const el of document.querySelectorAll<HTMLElement>(`[data-act="toggle"][data-v="${name.toLowerCase()}"]`)) el.classList.toggle('on', on), (el.textContent = `${name}: ${on ? 'on' : 'off'}`);
 };
@@ -157,6 +160,7 @@ musicBtn.addEventListener('click', () => {
   music.setOn(!music.on);
   showMusic();
 });
+document.addEventListener('audio-shown', () => (showMute(), showMusic()));
 // The menu's sound and music buttons.
 document.addEventListener('toggle-audio', (e) => {
   if ((e as CustomEvent).detail === 'music') musicBtn.click();
@@ -226,21 +230,6 @@ const tryPet = (x: number, y: number) => {
 };
 input.onTap = tryPet;
 stage.renderer.domElement.addEventListener('click', (e) => tryPet(e.clientX, e.clientY));
-// The hub: everyone runs free. My dog holds you still for dressing (walk off to leave it); back
-// from a run, no sheet is open; the first time in, a hint about the buttons.
-let lastPhase = '';
-let hinted = false;
-function syncHub(pub: PublicView): void {
-  if (pub.phase === 'lobby') {
-    if (lastPhase && lastPhase !== 'lobby') panels.open(null);
-    if (panels.sheet === 'dog' && Math.hypot(input.dx, input.dz) > 0.1) panels.open(null);
-    if (!hinted && lastPhase !== '') {
-      hinted = true;
-      hud.toast(document.body.classList.contains('touch') ? 'Run around the meadow! Up top: My dog, Friends, and Play to start.' : 'Run around the meadow (WASD)! Up top: My dog, Friends, and Play to start.');
-    }
-  }
-  lastPhase = pub.phase;
-}
 // ?diag: a one-line readout of what the controls and the room are doing (it found the iPhone
 // negative-touch-id bug). Tap it to hide.
 const diag = document.getElementById('diag')!;
@@ -260,19 +249,50 @@ function self() {
   return net.pub?.dogs.find((d) => d.id === net.me?.you);
 }
 
-/** The title screen: the valley with nobody in it yet, the camera gliding over. */
-function titleFrame(pub: PublicView, now: number, dt: number): void {
+/** The main menu: the valley, the flock strolling down it, and (in the dog creator) your dog on its stone. */
+const stand = new Stand();
+let homeScene: '' | 'walk' | 'dog' = '';
+let sceneAt = 0;
+function homeFrame(pub: PublicView, now: number, dt: number): void {
+  const you = net.me!.you;
+  if (party) watchPack(pub, you);
+  panels.render(pub, net.me!);
+  if (noRender) return;
+  const scene = panels.sheet === 'dog' ? 'dog' : 'walk';
+  const cut = scene !== homeScene;
+  if (cut) [homeScene, sceneAt] = [scene, now];
   fieldView.show(VALLEY, 'trials');
-  const walk = titleWalk(pub, net.me!.you, now / 1000);
-  if (!noLoop) driveCam.title(stage, (x, z) => groundAt(VALLEY, x, z), trackAt(VALLEY.drive!, walk.z), walk.z, now / 1000);
-  stage.renderer.domElement.style.opacity = String(walk.fade);
-  entities.sync(walk.pub, net.me!.you, null, dt, now / 1000);
-  entities.tidyTags();
+  const walk = titleWalk(pub, you, now / 1000);
+  // A cut between scenes: everyone off, then the new cast on, and a quick fade up.
+  if (cut) entities.sync({ ...walk.pub, dogs: [], sheep: [] }, you, null, dt, now / 1000);
+  const free = freeSpace(document.querySelector(scene === 'dog' ? '.wardrobe' : panels.sheet ? '#lobby' : '#home .sign'), scene === 'dog' ? '#creator header' : panels.sheet ? '' : '#home header');
+  // Behind a tall sheet, lift the flock clear of its top edge.
+  if (panels.sheet && scene === 'walk' && innerHeight > innerWidth) free.y -= 46;
+  stand.set(stage, scene === 'dog');
+  entities.perch = scene === 'dog' ? PERCH : 0;
+  if (scene === 'dog') {
+    panels.creator.tick(dt);
+    if (!noLoop) stand.aim(stage, look, free, dt, cut);
+    entities.sync(stand.view(pub, you, look, panels.creator.turn, panels.creator.pats), you, null, dt, now / 1000);
+  } else {
+    if (!noLoop) driveCam.title(stage, (x, z) => groundAt(VALLEY, x, z), trackAt(VALLEY.drive!, walk.z), walk.z, now / 1000);
+    entities.sync(walk.pub, you, null, dt, now / 1000);
+    entities.tidyTags();
+  }
+  frameFree(free, dt, cut);
+  stage.renderer.domElement.style.opacity = String(Math.min(scene === 'dog' ? 1 : walk.fade, (now - sceneAt) / 380));
   const c = stage.camera.position;
   weather.update(pub, c, dt);
-  fieldView.valley!.update(stage, pub, null, { x: c.x, z: c.z - 12 }, w.__day as number ?? 0.3, now / 1000, dt, entities.feet());
-  if (net.me) panels.render(pub, net.me);
+  fieldView.valley!.update(stage, pub, null, { x: c.x, z: c.z - 12 }, (w.__day as number) ?? (scene === 'dog' ? STAND_DAY : 0.3), now / 1000, dt, entities.feet());
+  if (scene === 'dog') stand.light(stage);
 }
+function leaveHome(): void {
+  homeScene = '';
+  stand.set(stage, false);
+  entities.perch = 0;
+  havePrediction = false;
+}
+
 /** When the drive's flyover began, and whether you're looking back for stragglers. */
 let introAt = 0;
 let introPhase = '';
@@ -305,8 +325,9 @@ function frame(now: number) {
   input.blocked = !!document.querySelector('#modal:not(.hidden):not(.glance)') || document.activeElement?.tagName === 'INPUT';
   sendInput();
   if (local && net.inner === local) local.pump();
-  if (pub && me && net.me && panels.titled && pub.phase === 'lobby') titleFrame(pub, now, dt);
+  if (pub && me && net.me && panels.home && pub.phase === 'lobby') homeFrame(pub, now, dt);
   else if (pub && me && net.me) {
+    if (homeScene) leaveHome();
     if (stage.renderer.domElement.style.opacity) stage.renderer.domElement.style.opacity = '';
     const field = fieldById(pub.fieldId);
     fieldView.show(field, pub.mode);
@@ -319,8 +340,7 @@ function frame(now: number) {
     // Predict our own run; ease back toward the server so we never drift far from the truth.
     if (!havePrediction) [predicted.x, predicted.z, predicted.rot, havePrediction] = [me.x, me.z, me.rot, true];
     const len = Math.hypot(input.dx, input.dz);
-    syncHub(pub);
-    const canMove = !me.spectator && !me.frozen && (pub.phase === 'playing' || (pub.phase === 'lobby' && panels.sheet !== 'dog'));
+    const canMove = !me.spectator && !me.frozen && (pub.phase === 'playing' || pub.phase === 'lobby');
     const sprinting = input.sprint && !input.crouch && net.me.stamina > 1;
     if (canMove && len > 0.1) {
       const ground = (inMud(field, predicted.x, predicted.z) ? HAZARD.mudSlow : inWater(field, predicted.x, predicted.z) ? HAZARD.wadeSlow : 1) * (nearLowFence(field, predicted.x, predicted.z) < DOG.hopWithin * (sprinting ? 1.5 : 1) ? (sprinting ? DOG.hopSlowSprint : DOG.hopSlow) : 1);
@@ -347,11 +367,9 @@ function frame(now: number) {
     const drive = !!field.drive;
     const touring = drive ? null : tour.focus(pub, field, predicted, now);
     const focus = touring ?? (me.spectator ? centroid(pub.sheep) ?? predicted : predicted);
-    // While you dress your dog (the lobby panel open) the camera comes in close on it.
-    const dressing = pub.phase === 'lobby' && panels.sheet === 'dog';
-    const close = pub.phase === 'lobby' && (dressing || idleFor > 1.2);
-    if (!noLoop && !drive) followCamera(stage, focus.x, focus.z, dt, close, !!touring, dressing && !touring ? breedScale(look.breed) : 0);
-    frameBesidePanel(dressing, dt);
+    const close = pub.phase === 'lobby' && idleFor > 1.2;
+    if (!noLoop && !drive) followCamera(stage, focus.x, focus.z, dt, close, !!touring);
+    frameFree(null, dt);
     weather.update(pub, focus, dt);
     if (drive) driveFrame(pub, focus, now, dt);
     driveHud.update(pub, drive ? field : null, (id) => entities.sheepPos.get(id), stage.camera, now);
@@ -366,6 +384,7 @@ function frame(now: number) {
   }
   hud.connection(net.connected && !!pub);
   if (!noRender) {
+    takePortrait(stage);
     stage.renderer.render(stage.scene, stage.camera);
     stage.labels.render(stage.scene, stage.camera);
   }
@@ -385,24 +404,28 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame);
 
-/**
- * Keep your dog in the middle of the part of the screen the lobby panel doesn't cover (left of it
- * on a laptop, above it on a phone held upright), by sliding the camera's view window.
- */
+/** The part of the screen a menu leaves clear: beside it on a wide screen, above it on a tall one, under the heading. */
+interface Free { x: number; y: number; w: number; h: number }
+function freeSpace(ui: Element | null, head: string): Free {
+  const [W, H] = [innerWidth, innerHeight];
+  const r = ui?.getBoundingClientRect();
+  const tall = H > W;
+  const top = head && (tall || head.startsWith('#creator')) ? Math.min(H * 0.3, document.querySelector(head)?.getBoundingClientRect().bottom ?? 0) : 0;
+  if (!r || !r.width) return { x: 0, y: top, w: W, h: H - top };
+  if (tall) return { x: 0, y: top, w: W, h: Math.max(H * 0.2, r.top - top) };
+  return { x: r.right, y: top, w: Math.max(W * 0.3, W - r.right), h: H - top };
+}
+
+/** Slide the camera's view so its middle lands in the middle of the free space (or back to the middle: null). */
 const viewShift = { x: 0, y: 0 };
-function frameBesidePanel(on: boolean, dt: number): void {
+function frameFree(free: Free | null, dt: number, cut = false): void {
   const w = stage.renderer.domElement.clientWidth;
   const h = stage.renderer.domElement.clientHeight;
-  let [tx, ty] = [0, 0];
-  const r = on ? document.getElementById('lobby')?.getBoundingClientRect() : null;
-  if (r && r.width > 0) {
-    if (r.left > w * 0.3) tx = w / 2 - r.left / 2;
-    else if (r.top > h * 0.25) ty = h / 2 - (r.top + 90) / 2;
-  }
-  const k = 1 - Math.exp(-dt * 6);
+  const [tx, ty] = free ? [w / 2 - (free.x + free.w / 2), h / 2 - (free.y + free.h / 2)] : [0, 0];
+  const k = cut ? 1 : 1 - Math.exp(-dt * 6);
   viewShift.x += (tx - viewShift.x) * k;
   viewShift.y += (ty - viewShift.y) * k;
-  if (Math.abs(viewShift.x) < 0.5 && Math.abs(viewShift.y) < 0.5 && !on) {
+  if (Math.abs(viewShift.x) < 0.5 && Math.abs(viewShift.y) < 0.5 && !free) {
     if (stage.camera.view?.enabled) stage.camera.clearViewOffset();
     return;
   }

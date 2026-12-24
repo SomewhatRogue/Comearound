@@ -9,7 +9,7 @@ const AT = { farm: [0, 99, 0, 91, 0.06], lane: [-7, 66, -6, 58, 0.2], turnips: [
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.jpg': 'image/jpeg' };
 const srv = http.createServer((q, r) => { const f = path.join('dist', q.url.split('?')[0] === '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, d) => (e ? (r.writeHead(404), r.end()) : (r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }), r.end(d)))); });
 srv.listen(0, async () => {
-  const url = `http://127.0.0.1:${srv.address().port}/?solo&drive&name=Kyle`;
+  const url = `http://127.0.0.1:${srv.address().port}/?solo&name=Kyle`;
   const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const wide = process.env.SIZE === 'wide';
   const ctx = await b.newContext(wide ? { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : phone ? { viewport: { width: 393, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1200, height: 750 } });

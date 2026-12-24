@@ -49,11 +49,13 @@ export const grassUniforms = {
   uMap: { value: new THREE.Vector4(MAP.x0, MAP.z0, MAP.w, MAP.d) },
   uFeet: { value: Array.from({ length: FEET }, () => new THREE.Vector3(9999, 9999, 0)) },
   uBack: { value: new THREE.Color() },
+  /** Kept clear for a close-up (x, z, radius): no flowers, short grass. */
+  uClear: { value: new THREE.Vector3(0, 0, 0) },
 };
 
 const HEAD = /* glsl */ `
 uniform vec2 uCentre; uniform vec2 uSpan; uniform sampler2D uLook; uniform sampler2D uHeight; uniform vec4 uMap;
-uniform vec3 uFeet[${FEET}];
+uniform vec3 uFeet[${FEET}]; uniform vec3 uClear;
 attribute vec4 aSeed;
 varying vec3 vCol; varying float vTip; varying float vLight;
 ${AIR_GLSL}`;
@@ -131,7 +133,7 @@ function material(place: string, colour: string): THREE.MeshLambertMaterial {
 export function grass(count: number, blades: number, wide: number): THREE.Mesh {
   const m = material(/* glsl */ `
     float a = aSeed.z * 6.283;
-    float len = look.a * edge * (0.2 + 0.27 * aSeed.w);
+    float len = look.a * edge * (0.2 + 0.27 * aSeed.w) * (length(xz - uClear.xy) < uClear.z ? 0.6 : 1.0);
     // Thin out where little grows, rather than shrinking it all to stubble.
     len *= step(aSeed.z * 0.55, look.a + 0.05);
     vec3 transformed = vec3(position.x * cos(a) - position.z * sin(a), position.y, position.x * sin(a) + position.z * cos(a));
@@ -182,7 +184,7 @@ export function flowers(count: number): THREE.Mesh {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   const m = material(/* glsl */ `
     float drift = cbNoise(xz * 0.16 + 3.0);
-    float on = step(0.56, drift + (aSeed.z - 0.5) * 0.22) * step(0.5, look.a) * step(0.03, edge);
+    float on = step(0.56, drift + (aSeed.z - 0.5) * 0.22) * step(0.5, look.a) * step(0.03, edge) * step(uClear.z, length(xz - uClear.xy));
     float len = (0.3 + 0.22 * aSeed.w) * on * edge;
     float big = 0.8 + 0.7 * aSeed.z;
     float gust = cbGust(xz);

@@ -27,7 +27,7 @@ Green. About 5 minutes, afternoon to dusk. It is a course like any other (`drive
   `hud`, `title`, `view` (puts it together; `ease()` thins the grass if the device is slow).
 - Tests: `tests/drive.test.ts`. Bots: `tsx scripts/drive-trace.ts 8`. Pictures:
   `SHOTS=title,farm,bridge,dusk SIZE=desk|phone|wide node scripts/drive-shots.cjs` after a build.
-- Preview build: `VITE_DRIVE=1 npx vite build -c vite.solo.config.ts`. `?drive` opens the title anywhere.
+- Preview build: `npx vite build -c vite.solo.config.ts`, then `scripts/drive-preview.py OUT.html`.
 
 ## Not yet
 

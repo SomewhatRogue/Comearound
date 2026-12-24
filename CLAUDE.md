@@ -30,6 +30,10 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
   flock, goat, dog or bot behaviour. `scripts/trace.ts <field> <seed>` prints one run as text.
 - **The Long Drive** (v2, branch `long-drive`): read `docs/features/long-drive.md`. `scripts/drive-trace.ts 8`
   is its bench, `scripts/drive-shots.cjs` its pictures.
+- **Menus:** the signpost is `home.ts` + `home.css`, its sheets `hub.ts`, the dog creator `creator.ts`.
+  Pictures: solo build, then `SIZE=phone|wide|desk SHOTS='home,dog>[data-v="dog"]' node scripts/menu-shots.cjs`.
+  Look at all three sizes, and run `node scripts/swipe-check.cjs` (page-wide swipes are blocked unless
+  `input.ts` lets that element scroll). Browser tests tap arms through `menu(page, 'friends')`; `?meadow` starts outside.
 - `node scripts/coop-probe.cjs` (dev server up on 8787): two tabs play together over the stand-in
   live room (`?fakeroom`): join, move, bark, start a run, host leaves.
 - `npm run test:online`: online rooms in real browsers, several players each in their own

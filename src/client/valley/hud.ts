@@ -1,5 +1,5 @@
 /**
- * The drive's own bits of HUD: the title screen, the name of each place as the flock reaches it,
+ * The drive's own bits of HUD: who's who, the name of each place as the flock reaches it,
  * pointers to sheep you can't see, and the roll call at the end. DOM over the canvas.
  */
 import * as THREE from 'three';
@@ -9,15 +9,9 @@ import { CAST, castOf } from '../../shared/valley';
 
 const $ = (id: string) => document.getElementById(id)!;
 
-/** Who's who, for the title screen and the menu. */
+/** Who's who, for the menu. */
 export function castList(): string {
   return `<ul class="cast">${CAST.map((c) => `<li class="c-${c.habit}"><i></i><b>${c.name}</b><span>${c.line}</span></li>`).join('')}</ul>`;
-}
-
-export function titleHtml(friends: boolean): string {
-  return `<div class="title-top"><h4>Come Bye!</h4><h1>The Long Drive</h1><p>Fourteen sheep, one valley, home before dark.</p></div>
-    <div class="title-foot">${castList()}<div class="row"><button class="big" data-act="drive">Set off</button></div>
-    <div class="row title-more"><button class="chip" data-act="untitle" data-v="dog">My dog</button>${friends ? '<button class="chip" data-act="untitle" data-v="friends">Friends</button>' : ''}<button class="chip" data-act="untitle" data-v="">The old fields</button></div></div>`;
 }
 
 const NOTES: Record<string, (n: number) => string> = {

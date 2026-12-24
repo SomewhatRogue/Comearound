@@ -31,7 +31,8 @@ export function titleWalk(pub: PublicView, you: string, time: number): TitleWalk
     return { x: lane + dx * (0.85 + 0.15 * Math.sin(time * 0.23 + ph * 2)), z: pz, rot: Math.atan2(ahead - lane, -1) + Math.sin(time * 0.5 + ph) * 0.14 };
   };
   const sheep: SheepPub[] = spots.map((s, i) => ({ id: i + 1, ...put(s.x, s.z, s.ph), fear: 0, team: null, penned: false, lost: false, mood: 0 }));
-  const me = pub.dogs.find((q) => q.id === you);
-  const dogs = me ? [{ ...me, ...put(-0.4 + Math.sin(time * 0.35) * 1.5, 7.4, 1), posture: 'walk' as const, down: false, spectator: false, lineup: false }] : [];
+  // You in the middle, and whoever else is here either side.
+  const pack = pub.dogs.filter((q) => !q.bot && q.connected).sort((a, b) => Number(b.id === you) - Number(a.id === you)).slice(0, 6);
+  const dogs = pack.map((q, i) => ({ ...q, ...put([-0.4, 2.1, -2.9, 3.6, -4.2, 0.9][i] + Math.sin(time * 0.35 + i * 2) * (i ? 0.5 : 1.5), 7.4 - (i ? 0.7 * (i % 2) + 0.3 : 0) + (i === 5 ? 1.6 : 0), 1 + i * 1.7), posture: 'walk' as const, down: false, frozen: false, spectator: false, lineup: false, team: 0 as const, mud: 0 }));
   return { z, fade: Math.min(1, t / FADE, (LOOP - t) / FADE), pub: { ...pub, fieldId: VALLEY.id, fieldIdx: 0, sheep, dogs, goats: [], phase: 'playing' } };
 }

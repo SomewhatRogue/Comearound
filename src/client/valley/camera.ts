@@ -56,9 +56,7 @@ export class DriveCamera {
     const back = portrait ? 17 : 16;
     cam.position.set(x, ground(lane, z) + (portrait ? 5.6 : 4.8), z + back);
     const p = (portrait ? 0.3 : 0.27) + Math.sin(time * 0.07) * 0.01;
-    // Sideways on a phone the card fills the right half, so look past the flock and leave them the left.
-    const off = !portrait && innerHeight < 560 ? 0.36 : (lane - x) * 0.05;
-    cam.lookAt(x + off, cam.position.y - Math.sin(p), cam.position.z - Math.cos(p));
+    cam.lookAt(x + (lane - x) * 0.05, cam.position.y - Math.sin(p), cam.position.z - Math.cos(p));
     cam.fov = portrait ? 58 : 44;
     cam.far = 900;
     cam.updateProjectionMatrix();
