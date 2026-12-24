@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GameRoom } from '../src/server/game';
+import { isPenned } from '../src/server/flock';
 import { publicView } from '../src/server/view';
 import { decodeView, encodeView } from '../src/shared/wire';
 import { CAST, MOOD, VALLEY, inside, trackAt } from '../src/shared/valley';
@@ -44,21 +45,22 @@ describe('The Long Drive', () => {
     }
   });
 
-  it('Duchess plants her feet when barked at, then gets over it', () => {
+  it('Duchess runs for the front when three sheep are ahead of her, and barking never stops her', () => {
     const { room, by, put, run } = drive();
     put(0, 30);
     const s = by('leader');
-    room.noises.push({ kind: 'bark', x: s.x + 2, z: s.z, by: null, power: 1 });
+    Object.assign(s, { x: 0, z: 38, planT: 0 });
     run(0.05);
-    expect(s.mood).toBe(MOOD.planted);
-    const [x, z] = [s.x, s.z];
-    run(2);
-    expect(Math.hypot(s.x - x, s.z - z)).toBeLessThan(0.6);
+    expect(s.mood).toBe(MOOD.racing);
+    const from = s.z;
+    room.noises.push({ kind: 'bark', x: s.x, z: s.z + 3, by: null, power: 1 });
+    run(2.5);
+    expect(from - s.z).toBeGreaterThan(4);
     run(3);
-    expect(s.mood).not.toBe(MOOD.planted);
+    expect(s.mood).not.toBe(MOOD.racing);
   });
 
-  it('the flock follows Duchess over the bridge', () => {
+  it('once one sheep is over the bridge, the rest follow', () => {
     const { room, by, put, run } = drive(2);
     put(8, 3);
     const s = by('leader');
@@ -76,6 +78,30 @@ describe('The Long Drive', () => {
     run(3);
     expect(Math.hypot(s.x - dog.x, s.z - dog.z)).toBeLessThan(2.6);
     expect(s.mood).toBe(MOOD.following);
+  });
+
+  it('bot dogs never get stuck with Button: she tags along, and the flock still gets home', () => {
+    for (const seed of [2, 3, 6]) {
+      const room = new GameRoom(() => {}, { seed });
+      room.message('c1', JSON.stringify({ t: 'hello', token: 'me', look: { name: 'Kyle' } }));
+      room.message('c1', JSON.stringify({ t: 'start', mode: 'trials', fillBots: true, course: 'drive' }));
+      const out = () => room.sheep.filter((s) => !s.lost && !isPenned(room.field, s));
+      const spot = new Map<string, { x: number; z: number; t: number }>();
+      let rooted = 0;
+      for (let t = 0; t < 330 && room.phase !== 'fieldEnd'; t += 0.05) {
+        room.tick(0.05);
+        if (room.phase !== 'playing' || out().length < 7) continue;
+        for (const q of room.dogs.values()) {
+          const s = spot.get(q.id);
+          if (!q.bot) continue;
+          if (!s || Math.hypot(s.x - q.x, s.z - q.z) > 1) spot.set(q.id, { x: q.x, z: q.z, t });
+          else rooted = Math.max(rooted, t - s.t);
+        }
+      }
+      expect(rooted).toBeLessThan(20);
+      // Kyle never leaves the farm here, so Button may choose to stay with him.
+      expect(out().filter((s) => s.id !== 5)).toHaveLength(0);
+    }
   });
 
   it('Pudding stops for turnips, but not for ever', () => {

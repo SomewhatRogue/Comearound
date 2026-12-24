@@ -15,7 +15,7 @@ export function castList(): string {
 }
 
 const NOTES: Record<string, (n: number) => string> = {
-  leader: (n) => (n === 0 ? 'Never once shouted at. As it should be.' : `Took offence ${times(n)}.`),
+  leader: (n) => (n === 0 ? 'At the front all day. Naturally.' : `Pushed past everyone ${times(n)}.`),
   bolter: (n) => (n === 0 ? 'Kept her nerve all day. Nobody believes it.' : `Fled in terror ${times(n)}. Of what, nobody knows.`),
   greedy: (n) => (n < 1 ? 'Walked past the turnips. A first.' : `${n} seconds in the turnips. No regrets.`),
   loner: (n) => (n === 0 ? 'Stayed with the flock. Suspicious.' : `Tried to leave ${times(n)}.`),

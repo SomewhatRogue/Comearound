@@ -9,7 +9,7 @@
  */
 import { distToSeg, gateOf, inMud, inPen, outOfField, type FieldDef } from '../shared/field';
 import { DOG, GOAT, HAZARD, SHEEP, WEATHER } from '../shared/tuning';
-import { leftAt, nextWay, rightAt } from '../shared/valley';
+import { MOOD, leftAt, nextWay, rightAt } from '../shared/valley';
 import { habit, insideDrive } from './cast';
 import { hazardForces } from './hazards';
 import { tractorPush } from './tractor';
@@ -63,8 +63,10 @@ export function tickFlock(room: Room, dt: number): void {
       const dx = o.x - s.x;
       const dz = o.z - s.z;
       const d = Math.hypot(dx, dz);
-      if (d < nearD) [near, nearD] = [o, d];
-      if (d < SHEEP.cohesion) {
+      // Button trotting after a dog isn't going anywhere the others should follow (cast.ts).
+      const company = o.mood !== MOOD.following;
+      if (company && d < nearD) [near, nearD] = [o, d];
+      if (company && d < SHEEP.cohesion) {
         cx += o.x; cz += o.z; vx += o.vx; vz += o.vz; n++;
       }
       if (d < SHEEP.separation && d > 1e-4) {
@@ -221,7 +223,7 @@ export function tickFlock(room: Room, dt: number): void {
     // Integrate: scared sheep run, calm sheep amble.
     s.vx = (s.vx + ax * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
     s.vz = (s.vz + az * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
-    const max = hb.planted ? 0.05 : hb.speed * (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
+    const max = hb.speed * (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
     [s.vx, s.vz] = clampLen(s.vx, s.vz, max);
     s.x += s.vx * dt;
     s.z += s.vz * dt;

@@ -18,6 +18,10 @@ export interface BotBrain {
   lastZ: number;
   stuckT: number;
   flipT: number;
+  /** Seeing to Button, who got left behind. */
+  fetching?: boolean;
+  /** Lying by the gate while the last few come in. */
+  keeping?: boolean;
 }
 
 export interface Dog {

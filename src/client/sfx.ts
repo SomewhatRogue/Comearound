@@ -298,12 +298,6 @@ export const sfx = {
       setLevel: (v: number) => g.gain.setTargetAtTime(0.07 * v, a.currentTime, 0.3),
     };
   },
-  /** Duchess's bell: a soft, hollow clonk. */
-  sheepBell(volume = 1) {
-    voice({ f0: 1180, dur: 0.5, gain: 0.045 * volume, type: 'triangle' });
-    voice({ f0: 1180 * 2.71, dur: 0.22, gain: 0.02 * volume });
-    voice({ f0: 590, dur: 0.16, gain: 0.03 * volume, type: 'triangle' });
-  },
   /** The tractor's horn: two flat notes at once, not musical, not sorry. */
   honk(volume = 1) {
     for (const at of [0, 0.24]) {

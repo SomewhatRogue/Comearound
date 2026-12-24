@@ -1,14 +1,15 @@
 /**
  * The named sheep of the Long Drive. Each has one habit you can feel and learn to work with:
- * - **leader (Duchess):** the flock drifts after her, and once she's over the bridge the rest want
- *   to follow. Slow to startle. Bark near her and she plants her feet and won't budge for a bit.
+ * - **leader (Duchess):** can't bear anyone in front of her. Every so often, finding herself behind,
+ *   she runs for the head of the flock. The others drift after her.
  * - **bolter (Bolt):** takes fright at nothing, often, and runs further than anyone.
  * - **greedy (Pudding):** heads for turnips and clover in smelling range and stays to eat.
  * - **loner (Trouble):** doesn't care for company, and every so often sets off on her own (not while a dog is watching).
- * - **lamb (Button):** not scared of a gentle dog: she trots after the nearest one.
+ * - **lamb (Button):** not scared of a gentle dog: she trots after the nearest one, and would
+ *   rather it was a player than a bot.
  * `habit()` runs once per sheep per tick and returns changes to how that sheep feels the world.
  */
-import { castOf, inside, MOOD } from '../shared/valley';
+import { castOf, inside, MOOD, nextWay } from '../shared/valley';
 import { DOG } from '../shared/tuning';
 import { isDown } from './dogs';
 import type { Dog, Room, Sheep } from './state';
@@ -26,12 +27,10 @@ export interface Quirk {
   speed: number;
   spook: number;
   kick: number;
-  /** Not going anywhere. */
-  planted: boolean;
 }
-const PLAIN: Quirk = { ax: 0, az: 0, flight: 1, company: 1, speed: 1, spook: 1, kick: 1, planted: false };
+const PLAIN: Quirk = { ax: 0, az: 0, flight: 1, company: 1, speed: 1, spook: 1, kick: 1 };
 
-/** The rest of the flock follows the leader from this close, or from much further once she's across water. */
+/** The flock drifts after Duchess from this close, and after anyone who's over the bridge from much further. */
 const FOLLOW_NEAR = 10;
 const FOLLOW_ACROSS = 30;
 /** Seconds of turnips before Pudding has had enough of them. */
@@ -52,20 +51,23 @@ export function habit(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: nu
   if (penned) return q;
   const count = (n = 1) => (s.deeds = (s.deeds ?? 0) + n);
 
-  if (who?.habit !== 'leader' && who?.habit !== 'loner') followLeader(room, s, q);
+  if (who?.habit !== 'loner' && s.mood !== MOOD.racing) followOn(room, s, q);
 
   switch (who?.habit) {
     case 'leader': {
-      q.flight = 0.8;
-      q.kick = 0;
-      q.spook = 0.2;
-      q.company = 0.55;
-      // Shouted at: she stops dead and glares.
-      if (room.noises.some((n) => n.kind === 'bark' && Math.hypot(n.x - s.x, n.z - s.z) < 7.5) && s.mood !== MOOD.planted) {
-        [s.mood, s.quirkT] = [MOOD.planted, 3.5];
+      q.spook = 0.4;
+      q.company = 0.8;
+      s.planT = (s.planT ?? 12) - dt;
+      if (s.mood === MOOD.racing) {
+        const on = nextWay(drive, s.z) ?? room.field.pens[0];
+        q.speed = 1.3;
+        q.company = 0.1;
+        [q.ax, q.az] = toward(s, on.x, on.z, 4);
+      } else if (s.planT <= 0 && room.sheep.filter((o) => !o.lost && o.z < s.z - 1.5 && Math.hypot(o.x - s.x, o.z - s.z) < 14).length >= 3) {
+        // Three of them in front of her. No.
+        [s.mood, s.quirkT, s.planT] = [MOOD.racing, 2.6, room.rng.range(24, 40)];
         count();
       }
-      q.planted = s.mood === MOOD.planted;
       break;
     }
     case 'bolter':
@@ -124,7 +126,8 @@ export function habit(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: nu
     }
     case 'lamb': {
       // The nearest dog behaving itself is her mum.
-      const mum = dogs.filter((d) => d.posture !== 'sprint' && d.cower <= 0).sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z))[0];
+      const far = (o: Dog) => Math.hypot(o.x - s.x, o.z - s.z) + (o.bot ? 4 : 0);
+      const mum = dogs.filter((d) => d.posture !== 'sprint' && d.cower <= 0).sort((a, b) => far(a) - far(b))[0];
       const d = mum ? Math.hypot(mum.x - s.x, mum.z - s.z) : 99;
       q.speed = 1.12;
       if (mum && d < 8 && s.startle < 0.3) {
@@ -140,21 +143,21 @@ export function habit(room: Room, s: Sheep, dogs: Dog[], penned: boolean, dt: nu
   return q;
 }
 
-/** Drift after Duchess: when she's near and ahead, or from right across the meadow once she's over the bridge. */
-function followLeader(room: Room, s: Sheep, q: Quirk): void {
-  const lead = room.sheep[0];
-  if (!lead || lead.lost || lead === s || lead.mood === MOOD.planted) return;
+/** Over the bridge after whoever's already across, or a gentle drift after Duchess when she's near and ahead. */
+function followOn(room: Room, s: Sheep, q: Quirk): void {
   const st = room.field.streams?.[0];
   const br = st?.bridges[0];
-  const d = Math.hypot(lead.x - s.x, lead.z - s.z);
-  if (st && br && lead.z < br.z - st.w / 2 && s.z > br.z - st.w / 2 - 2.5 && Math.hypot(br.x - s.x, br.z - s.z) < FOLLOW_ACROSS) {
-    // She's across: line up on the near end of the bridge, then over and clear of the far end.
+  if (st && br && s.z > br.z - st.w / 2 - 2.5 && Math.hypot(br.x - s.x, br.z - s.z) < FOLLOW_ACROSS && room.sheep.some((o) => !o.lost && o.z < br.z - st.w / 2)) {
+    // Line up on the near end of the bridge, then over and clear of the far end.
     const near = { x: br.x, z: br.z + st.w / 2 + 1.6 };
     const lined = Math.abs(s.x - br.x) < br.w / 2 - 0.7 && s.z < near.z + 1.4;
     const [ax, az] = lined ? toward(s, br.x, br.z - st.w - 3, 3) : toward(s, near.x, near.z, 1.9);
     [q.ax, q.az] = [q.ax + ax, q.az + az];
     return;
   }
+  const lead = room.sheep[0];
+  if (!lead || lead.lost || lead === s) return;
+  const d = Math.hypot(lead.x - s.x, lead.z - s.z);
   if (d < FOLLOW_NEAR && d > 2 && lead.z < s.z - 1 && Math.hypot(lead.vx, lead.vz) > 0.5) {
     const [ax, az] = toward(s, lead.x, lead.z, 1);
     [q.ax, q.az] = [q.ax + ax, q.az + az];

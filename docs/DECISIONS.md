@@ -2,6 +2,25 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: Duchess loses the bell, and the bots learn Button (Claude Opus 5.6)
+
+Kyle: the sheep with the bell is annoying, too much of a thing; Button follows Scout and Scout stops.
+He loves the personalities themselves.
+
+**Duchess.** Bell gone, sound and model. Barking near her no longer stops the flock. Her habit now:
+she can't stand being behind, so now and then she runs to the front ("me first"). The bridge rule no
+longer needs her: once anyone is over, the rest follow.
+
+**Button.** Measured with `scripts/drive-idle.ts`: a bot leading her stood still for up to 78 s, because
+it waited at each bend for her to pass it and she always stops a step behind. Worse, with the player
+hanging back, half the runs got no sheep home, since she counted as part of the flock the bot was
+behind, and as company the others drifted back to. Now bots ignore her while she tags along, one goes
+back for her only if she's truly left behind, the flock doesn't gather round her while she's
+following, and she'd rather follow a player. Also, two bots kept swapping the gate job and blocked the
+gate; now one keeps it. After: 32 runs, everyone home (bar Button when she chose to stay with a player
+who never left the farm). Runs are quicker, about 2.5 to 3.5 minutes with bots; slow the flock or
+lengthen the valley if that feels short.
+
 ## 2026-12-24: The pack hangs on the signpost (Claude Opus 5.6)
 
 Kyle: the pack card blocked the scenery on phones, and the film-like view is what he likes about the

@@ -1,18 +1,18 @@
 /**
- * How the named sheep look, so you can pick them out of the flock at a glance: Duchess has a bell
- * and a blue ribbon, Bolt is skinny with wide eyes and a tuft on end, Pudding is enormous,
+ * How the named sheep look, so you can pick them out of the flock at a glance: Duchess has a
+ * blue ribbon, Bolt is skinny with wide eyes and a tuft on end, Pudding is enormous,
  * Trouble is black, and Button is the lamb with the pink bow.
  */
 import * as THREE from 'three';
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { MOOD, castOf } from '../../shared/valley';
-import { at, fuse, mat, mesh, sheepMesh, type SheepRig } from '../models';
+import { at, fuse, mesh, sheepMesh, type SheepRig } from '../models';
 import { label } from '../scene';
 
 export interface CastRig { rig: SheepRig; tag: CSS2DObject; say: CSS2DObject; mood: number }
 
 const SAY: Record<number, [string, string]> = {
-  [MOOD.planted]: ['HMPH.', 'cross'],
+  [MOOD.racing]: ['me first', 'sly'],
   [MOOD.bolting]: ['EEK!', 'eek'],
   [MOOD.eating]: ['nom nom', 'nom'],
   [MOOD.sneaking]: ['la la la', 'sly'],
@@ -29,8 +29,6 @@ export function castRig(id: number): CastRig | null {
     const ribbon = mesh(new THREE.TorusGeometry(0.17, 0.035, 6, 16), '#3f78c0');
     ribbon.rotation.x = 1.15;
     body.add(at(ribbon, 0, 0.06, 0.34));
-    const bell = at(mesh(new THREE.CylinderGeometry(0.045, 0.085, 0.12, 9), mat('#e8b93a', { metalness: 0.45, roughness: 0.35 })), 0, -0.12, 0.44);
-    body.add(bell, at(mesh(new THREE.SphereGeometry(0.03, 6, 5), '#9a7420'), 0, -0.19, 0.44));
     // A neat grey fringe.
     head.add(at(mesh(new THREE.IcosahedronGeometry(0.1, 1), '#d9d4cc'), 0, 0.16, 0.03));
   } else if (who.habit === 'bolter') {

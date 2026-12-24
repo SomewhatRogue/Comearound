@@ -48,7 +48,10 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
 
   // The gate keeper: lies down beside the gate, outside, on the side away from the incoming sheep.
   const single = room.mode === 'versus' || room.field.pens.length === 1;
-  const keeper = single && open.length && open.length < mine.length / 2 && mates.length > 1 ? nearestTo(mates, g.x + g.ox * 2.4, g.z + g.oz * 2.4) : undefined;
+  // Whoever takes the job keeps it: two dogs swapping it back and forth block the gate between them.
+  const guard = single && open.length > 0 && open.length < mine.length / 2 && mates.length > 1;
+  const keeper = guard ? mates.find((o) => (o.bot ?? o.auto)!.keeping) ?? nearestTo(mates, g.x + g.ox * 2.4, g.z + g.oz * 2.4) : undefined;
+  b.keeping = keeper === d;
   if (!open.length || keeper === d) {
     if (!open.length && !single) return;
     const k = open.length ? sideOf(open, g) : b.flank;
@@ -73,23 +76,22 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
     return;
   }
 
-  const byColour = room.field.sort ? [0, 1].map((t) => groupsOf(open.filter((s) => s.team === t))).flat().sort((a, z) => z.sheep.length - a.sheep.length) : groupsOf(open);
-  const groups = assign(byColour, mates.filter((o) => o !== keeper));
+  // Button can't be pushed, and she isn't work: she trots along behind whoever's nearest. So she
+  // never counts as part of the flock, unless she's been left behind, and then one bot goes back.
+  const lamb = room.field.drive ? open.find((s) => castOf(s.id)?.habit === 'lamb') : undefined;
+  const flock = lamb ? open.filter((s) => s !== lamb) : open;
+  const fetcher = lamb ? fetcherOf(room, lamb, flock, mates.filter((o) => o !== keeper)) : undefined;
+  if (lamb && fetcher === d) return lead(room, d, lamb, flock, g);
+
+  const byColour = room.field.sort ? [0, 1].map((t) => groupsOf(open.filter((s) => s.team === t))).flat().sort((a, z) => z.sheep.length - a.sheep.length) : groupsOf(flock);
+  const groups = assign(byColour, mates.filter((o) => o !== keeper && o !== fetcher));
   const mineG = groups.find((gr) => gr.dogs.includes(d));
   if (!mineG) {
     // Spare: hang back wide behind the biggest group, crouched.
     const big = groups[0];
+    if (!big) return;
     const [hx, hz] = behind(room.field, big.c, unit(pen.x - big.c.x, pen.z - big.c.z), big.spread + 8, b.flank * 5);
     if (steerTo(d, hx, hz) < 0.8) d.wantCrouch = true;
-    return;
-  }
-
-  // The lamb can't be pushed, only led: go to her, then walk on ahead and she trots after.
-  if (room.field.drive && mineG.sheep.every((s) => castOf(s.id)?.habit === 'lamb')) {
-    const l = mineG.sheep[0];
-    const on = viaBridge(room.field, l, nextWay(room.field.drive, l.z) ?? { x: g.x + g.ox * 0.6, z: g.z + g.oz * 0.6 });
-    if (Math.hypot(l.x - d.x, l.z - d.z) > 3.2) steerTo(d, l.x, l.z);
-    else steerTo(d, on.x, on.z);
     return;
   }
 
@@ -124,9 +126,31 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   // scatter goes the right way (and the goat is listening, and barks cost calm points).
   const lined = d.posture === 'crouch' && close < 1.2;
   if (lined && b.barkCd <= 0 && Math.hypot(myPen.x - c.x, myPen.z - c.z) > 10 && room.rng.next() < 0.08 * dt) {
-    if (!nearDuchess(room, d)) bark(room, d);
+    bark(room, d);
     b.barkCd = 10;
   }
+}
+
+/** Which bot is seeing to Button: nobody while she's with the flock or a player, else the nearest (who then finishes the job). */
+function fetcherOf(room: Room, lamb: Sheep, flock: Sheep[], bots: Dog[]): Dog | undefined {
+  const on = bots.find((o) => (o.bot ?? o.auto)!.fetching);
+  const gap = Math.min(...flock.map((s) => Math.hypot(s.x - lamb.x, s.z - lamb.z)));
+  const minded = activeDogs(room).some((o) => !o.bot && !o.auto && Math.hypot(o.x - lamb.x, o.z - lamb.z) < 8);
+  const lost = flock.length > 0 ? !minded && gap > (on ? 5 : 13) : true;
+  const who = lost ? on ?? nearestTo(bots, lamb.x, lamb.z) : undefined;
+  for (const o of bots) (o.bot ?? o.auto)!.fetching = o === who;
+  return who;
+}
+
+/** Go and get Button, then walk on with her trotting behind: back to the flock, or home if they're all in. */
+function lead(room: Room, d: Dog, lamb: Sheep, flock: Sheep[], g: { x: number; z: number; ox: number; oz: number }): void {
+  if (Math.hypot(lamb.x - d.x, lamb.z - d.z) > 3.6) return void steerTo(d, lamb.x, lamb.z);
+  const to = flock.length ? centroid(flock) : { x: g.x + g.ox * 0.6, z: g.z + g.oz * 0.6 };
+  // The next bend from where the dog is, not from where she is: she's always a step behind, and
+  // waiting at a bend for her to pass it first means waiting for ever.
+  const on = to.z < d.z - 6 ? nextWay(room.field.drive!, d.z) ?? to : to;
+  const go = viaBridge(room.field, lamb, on);
+  steerTo(d, go.x, go.z);
 }
 
 /** Versus raider: trot circles through the other team's flock, with the odd bark. */
@@ -138,7 +162,7 @@ function raid(room: Room, d: Dog, team: 0 | 1 | null, dt: number): boolean {
   steerTo(d, c.x + Math.cos(a) * 2, c.z + Math.sin(a) * 2);
   d.wantSprint = d.stamina > 40;
   if (d.bot!.barkCd <= 0 && Math.hypot(c.x - d.x, c.z - d.z) < 4 && room.rng.next() < 0.5 * dt) {
-    if (!nearDuchess(room, d)) bark(room, d);
+    bark(room, d);
     d.bot!.barkCd = 6;
   }
   return true;
@@ -350,9 +374,4 @@ function unit(x: number, z: number): [number, number] {
 function sideOf(open: Sheep[], g: { x: number; z: number; ox: number; oz: number }): number {
   const s = open.reduce((n, o) => n + (o.x - g.x) * -g.oz + (o.z - g.z) * g.ox, 0);
   return s >= 0 ? -1 : 1;
-}
-
-/** Nobody who knows her barks near Duchess: she stops dead (cast.ts). */
-function nearDuchess(room: Room, d: Dog): boolean {
-  return !!room.field.drive && room.sheep.some((s) => castOf(s.id)?.habit === 'leader' && !isPenned(room.field, s) && Math.hypot(s.x - d.x, s.z - d.z) < 8.5);
 }

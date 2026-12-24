@@ -36,7 +36,7 @@ sheep as you can keep.** Co-op, up to 8, bots optional, about 10 to 15 minutes f
 
 ## Treats (last one run)
 
-Big Bark, Squeaky Toy (sheep come to it), Good Boots (no slowing in mud or water), Second Wind, Bell
+Big Bark, Squeaky Toy (sheep come to it), Good Boots (no slowing in mud or water), Second Wind, Keen Nose
 (strays show on the map), Biscuit Tin (one rescued sheep comes back). Everyone picks; the pack gets the
 most popular one.
 

@@ -32,7 +32,7 @@ export type Habit = 'leader' | 'bolter' | 'greedy' | 'loner' | 'lamb';
 export interface CastSheep { id: number; name: string; habit: Habit; line: string }
 /** The named sheep, by sheep id (the first five of the valley's flock). */
 export const CAST: CastSheep[] = [
-  { id: 1, name: 'Duchess', habit: 'leader', line: 'Wears the bell. The others follow her. Never bark at her.' },
+  { id: 1, name: 'Duchess', habit: 'leader', line: 'Has to be at the front. Will run to be at the front.' },
   { id: 2, name: 'Bolt', habit: 'bolter', line: 'Afraid of leaves, clouds and Tuesdays.' },
   { id: 3, name: 'Pudding', habit: 'greedy', line: 'Will stop for turnips. Will always stop for turnips.' },
   { id: 4, name: 'Trouble', habit: 'loner', line: 'Has seen the plan. Has a different plan.' },
@@ -41,7 +41,7 @@ export const CAST: CastSheep[] = [
 export const castOf = (id: number): CastSheep | undefined => CAST[id - 1];
 
 /** What a named sheep is up to, for the bubble over its head (SheepPub.mood). */
-export const MOOD = { none: 0, planted: 1, bolting: 2, eating: 3, sneaking: 4, following: 5 } as const;
+export const MOOD = { none: 0, racing: 1, bolting: 2, eating: 3, sneaking: 4, following: 5 } as const;
 
 /** An edge's x at this z. */
 function along(line: [number, number][], z: number): number {
@@ -121,7 +121,7 @@ export const VALLEY: FieldDef = {
     stages: [
       { z: 200, name: 'High Fold Farm', tip: 'Get behind the flock and walk them out of the yard' },
       { z: 80, name: 'Turnip Lane', tip: 'Keep Pudding moving' },
-      { z: 28, name: 'River Meadow', tip: 'Take Duchess over the bridge and the rest will follow' },
+      { z: 28, name: 'River Meadow', tip: 'Get one over the bridge and the rest will follow' },
       { z: -24, name: 'Owl Wood', tip: 'Mind the tractor on the road' },
       { z: -68, name: 'Thistlewick Green', tip: 'Into the fold with them' },
     ],

@@ -200,7 +200,6 @@ entities.onSheepSay = (id, mood, at) => {
   const d = Math.hypot(at.x - predicted.x, at.z - predicted.z);
   if (d > 26) return;
   if (mood === MOOD.bolting) sfx.baa(1, 1.5);
-  if (mood === MOOD.planted) sfx.baa(0.9, 0.7);
   if (mood === MOOD.following) sfx.baa(0.6, 1.9);
   if (mood === MOOD.sneaking) sfx.baa(0.4, 1.1);
   void id;

@@ -61,7 +61,7 @@ export class Entities {
 
   /** Stood on something this high (the dog creator's stone). */
   perch = 0;
-  /** Name tags that would sit on top of each other: whoever is up to something wins, then Duchess, then the rest. */
+  /** Name tags that would sit on top of each other: whoever is up to something wins. */
   tidyTags(): void {
     const cam = this.stage.camera;
     const [W, H] = [innerWidth, innerHeight];

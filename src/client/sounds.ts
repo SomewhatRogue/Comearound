@@ -30,24 +30,12 @@ export class SoundDirector {
     bark(d.look, Math.max(0.15, 1 - dist / 30));
   }
 
-  private bellCd = 0;
   private puttCd = 0;
   private honks = -1;
-  private bellAt = { x: 0, z: 0 };
-  /** The Long Drive: Duchess's bell as she walks (so you can hear where she is), and the tractor. */
+  /** The Long Drive: the tractor. */
   private drive(pub: PublicView, self: { x: number; z: number }, dt: number): void {
     const t = pub.tractor;
     if (!t || pub.phase !== 'playing') return void (this.honks = -1);
-    const lead = pub.sheep.find((s) => s.id === 1);
-    this.bellCd -= dt;
-    if (lead && this.bellCd <= 0) {
-      const step = Math.hypot(lead.x - this.bellAt.x, lead.z - this.bellAt.z);
-      if (step > 0.75) {
-        this.bellAt = { x: lead.x, z: lead.z };
-        this.bellCd = 0.42;
-        sfx.sheepBell(Math.max(0, 1 - Math.hypot(lead.x - self.x, lead.z - self.z) / 34) * (lead.penned ? 0.5 : 1));
-      }
-    }
     const road = -50;
     const near = Math.max(0, 1 - Math.hypot(t.x - self.x, road - self.z) / 38);
     this.puttCd -= dt;
