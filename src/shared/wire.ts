@@ -5,13 +5,14 @@
  */
 import type { CourseId } from './field';
 import type { Breed } from './looks';
-import type { DogPub, FieldScore, GoatPub, LeaderRow, Mode, Phase, Posture, PrivateView, PublicView } from './protocol';
+import type { DogPub, FieldScore, FoxPub, GoatPub, LeaderRow, Mode, Phase, Posture, PrivateView, PublicView } from './protocol';
 
 const PHASES: Phase[] = ['lobby', 'intro', 'playing', 'fieldEnd', 'results'];
 const MODES: Mode[] = ['trials', 'versus'];
 const POSTURES: Posture[] = ['walk', 'sprint', 'crouch'];
 const MOODS: GoatPub['mood'][] = ['wander', 'bleat', 'coming', 'stare', 'flee', 'stroll', 'block', 'escape', 'charge'];
-const WEATHERS: PublicView['weather']['kind'][] = ['clear', 'rain', 'storm'];
+const WEATHERS: PublicView['weather']['kind'][] = ['clear', 'rain', 'storm', 'snow'];
+const FOXES: FoxPub['mood'][] = ['hide', 'stalk', 'dash', 'drag', 'run'];
 
 const q = (n: number) => Math.round(n * 20);
 const uq = (n: number) => n / 20;
@@ -30,8 +31,9 @@ export type WireView = {
   g: (number | string | null)[][];
   fs: number[][][];
   lb: (string[] | number | string)[][];
-  /** The Long Drive's tractor. */
-  tr?: number[];
+  /** Traffic on a long drive's roads, and foxes. */
+  tr?: number[][];
+  fx?: number[][];
 };
 
 export function encodeView(v: PublicView): WireView {
@@ -46,8 +48,9 @@ export function encodeView(v: PublicView): WireView {
     ]),
     s: v.sheep.flatMap((s) => [s.id, q(s.x), q(s.z), a(s.rot), Math.round(s.fear * 20), (team(s.team) + 1) | (s.penned ? 4 : 0) | (s.lost ? 8 : 0) | ((s.mood ?? 0) << 4)]),
     g: v.goats.map((g) => [g.id, q(g.x), q(g.z), a(g.rot), MOODS.indexOf(g.mood), a(g.annoy), g.target, g.bleats, g.penned ? 1 : 0]),
-    fs: v.fieldScores.map((f) => f.map((s) => [team(s.team), s.penned, s.total, s.timeBonus, s.calmBonus, s.goatBonus, s.lost, s.lostPenalty, s.score, s.cleanBonus, ...(s.roll ?? []).flatMap((r) => [r.id, r.order, r.count])])),
-    ...(v.tractor ? { tr: [q(v.tractor.x), v.tractor.dir, v.tractor.stopped ? 1 : 0, v.tractor.honks] } : {}),
+    fs: v.fieldScores.map((f) => f.map((s) => [team(s.team), s.penned, s.total, s.timeBonus, s.calmBonus, s.goatBonus, s.lost, s.lostPenalty, s.score, s.cleanBonus, s.strays ?? 0, ...(s.roll ?? []).flatMap((r) => [r.id, r.order, r.count])])),
+    ...(v.traffic ? { tr: v.traffic.map((t) => [t.kind === 'van' ? 1 : 0, q(t.z), q(t.x), t.dir, t.stopped ? 1 : 0, t.honks]) } : {}),
+    ...(v.foxes ? { fx: v.foxes.map((f) => [f.id, q(f.x), q(f.z), a(f.rot), FOXES.indexOf(f.mood)]) } : {}),
     lb: v.leaderboard.slice(0, 5).map((r) => [r.names.map((n) => n.slice(0, 14)), r.score, MODES.indexOf(r.mode), r.course, r.when]),
   };
 }
@@ -85,8 +88,9 @@ export function decodeView(w: WireView): PublicView {
       id: g[0] as number, x: uq(g[1] as number), z: uq(g[2] as number), rot: ua(g[3] as number), mood: MOODS[g[4] as number] ?? 'wander',
       annoy: ua(g[5] as number), target: g[6] as string | null, bleats: g[7] as number, penned: !!g[8],
     })),
-    fieldScores: w.fs.map((f) => f.map((s): FieldScore => ({ team: unteam(s[0]), penned: s[1], total: s[2], timeBonus: s[3], calmBonus: s[4], goatBonus: s[5], lost: s[6], lostPenalty: s[7], score: s[8], cleanBonus: s[9] ?? 0, ...(s.length > 10 ? { roll: Array.from({ length: (s.length - 10) / 3 }, (_, i) => ({ id: s[10 + i * 3], order: s[11 + i * 3], count: s[12 + i * 3] })) } : {}) }))),
-    ...(w.tr ? { tractor: { x: uq(w.tr[0]), dir: w.tr[1] as 1 | -1, stopped: !!w.tr[2], honks: w.tr[3] } } : {}),
+    fieldScores: w.fs.map((f) => f.map((s): FieldScore => ({ team: unteam(s[0]), penned: s[1], total: s[2], timeBonus: s[3], calmBonus: s[4], goatBonus: s[5], lost: s[6], lostPenalty: s[7], score: s[8], cleanBonus: s[9] ?? 0, ...(s[10] ? { strays: s[10] } : {}), ...(s.length > 11 ? { roll: Array.from({ length: (s.length - 11) / 3 }, (_, i) => ({ id: s[11 + i * 3], order: s[12 + i * 3], count: s[13 + i * 3] })) } : {}) }))),
+    ...(w.tr ? { traffic: w.tr.map((t) => ({ kind: t[0] ? 'van' as const : 'tractor' as const, z: uq(t[1]), x: uq(t[2]), dir: t[3] as 1 | -1, stopped: !!t[4], honks: t[5] })) } : {}),
+    ...(w.fx ? { foxes: w.fx.map((f) => ({ id: f[0], x: uq(f[1]), z: uq(f[2]), rot: ua(f[3]), mood: FOXES[f[4]] ?? 'hide' })) } : {}),
     leaderboard: w.lb.map((r): LeaderRow => ({ names: r[0] as string[], score: r[1] as number, mode: MODES[r[2] as number] ?? 'trials', course: r[3] as CourseId, when: r[4] as number })),
   };
 }

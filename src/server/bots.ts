@@ -8,10 +8,11 @@
  * In versus, one bot per team may go raiding: it trots through the other team's flock.
  */
 import { bridgeEnds, crossesWater, gateOf, inPen, pondSdf, type FieldDef, type Pen } from '../shared/field';
-import { castOf, inside, nextWay } from '../shared/valley';
+import { MOOD, castOf, inside, nextWay } from '../shared/valley';
 import { DOG, SHEEP } from '../shared/tuning';
 import { bark } from './dogs';
-import { isPenned } from './flock';
+import { away, isPenned } from './flock';
+import { vanDue } from './traffic';
 import { activeDogs, type Dog, type Room, type Sheep } from './state';
 
 /** Sheep closer than this to each other count as one group. */
@@ -42,9 +43,21 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   const penOf = (t: 0 | 1 | null) => room.field.pens.find((p) => p.team === null || p.team === t) ?? room.field.pens[0];
   const pen = penOf(room.field.sort ? null : d.team);
   const g = gateOf(pen);
-  const mine = room.sheep.filter((s) => !s.lost && (team === null || s.team === team));
-  const open = mine.filter((s) => !isPenned(room.field, s));
+  const mine = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting && (team === null || s.team === team));
+  // Strays nobody has found are for players to find.
+  const open = mine.filter((s) => !isPenned(room.field, s) && !away(s));
   const mates = activeDogs(room).filter((o) => (o.bot ?? o.auto) && o.team === d.team && !(o.bot ?? o.auto)!.raider);
+
+  // A fox has somebody: the nearest dog goes for it, shouting.
+  const fox = room.foxes.find((f) => f.mood === 'drag' && nearestTo(mates, f.x, f.z) === d);
+  if (fox) {
+    const far = steerTo(d, fox.x, fox.z);
+    if (far < 30) {
+      d.wantSprint = far > 3 && d.stamina > 5;
+      if (far < 7.5 && b.barkCd <= 0 && bark(room, d)) b.barkCd = 3;
+      return;
+    }
+  }
 
   // The gate keeper: lies down beside the gate, outside, on the side away from the incoming sheep.
   const single = room.mode === 'versus' || room.field.pens.length === 1;
@@ -100,10 +113,21 @@ export function tickBot(room: Room, d: Dog, dt: number): void {
   const n = mineG.dogs.length;
   const flank = n === 1 ? 0 : (i / (n - 1)) * 2 - 1;
   const myPen = room.field.sort ? penOf(mineG.sheep[0].team) : quotaPens(room, groups).get(mineG) ?? pen;
+  // The post van's about due, and they're not on the road yet: lie down and let it go by.
+  const road = room.field.drive?.roads.find((r) => r.kind === 'van' && c.z > r.z && c.z - r.z < spread + 9);
+  if (road && vanDue(room, road.z) && !mineG.sheep.some((s) => Math.abs(s.z - road.z) < 3.2)) return void (d.wantCrouch = true);
   // The Long Drive: along the valley a stretch at a time, then into the fold.
   const next = room.field.drive ? nextWay(room.field.drive, c.z) : null;
   const target = viaBridge(room.field, c, next ?? approach(myPen, c));
-  const u = unit(target.x - c.x, target.z - c.z);
+  let u = unit(target.x - c.x, target.z - c.z);
+  // In place, pushing, and they're not budging (pinned on something): try from one side, then the other.
+  if (Math.hypot(c.x - (b.groupX ?? 99), c.z - (b.groupZ ?? 99)) > 0.8) [b.groupX, b.groupZ, b.pinnedT] = [c.x, c.z, 0];
+  else if (d.posture === 'crouch') b.pinnedT = (b.pinnedT ?? 0) + dt;
+  if ((b.pinnedT ?? 0) > 3.5) [b.angleT, b.angle, b.pinnedT] = [3, -(b.angle ?? -1.1), 0];
+  if ((b.angleT = Math.max(0, (b.angleT ?? 0) - dt)) > 0) {
+    const [cs, sn] = [Math.cos(b.angle!), Math.sin(b.angle!)];
+    u = [u[0] * cs - u[1] * sn, u[0] * sn + u[1] * cs];
+  }
   const fan = flank * (spread * 0.9 + 1.2);
   const [px, pz] = behind(room.field, c, u, spread + 3, fan);
   const [qx, qz] = behind(room.field, c, u, spread + 1.4, fan * 0.8);

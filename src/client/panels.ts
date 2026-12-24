@@ -3,7 +3,7 @@
  * field, and the results with the leaderboard. Each renders only when its inputs change; buttons
  * use data-act attributes and one listener.
  */
-import { COURSES, fieldById, type CourseId } from '../shared/field';
+import { COURSES, DRIVES, fieldById, type CourseId } from '../shared/field';
 import { DEFAULT_COAT, type Breed } from '../shared/looks';
 import { Creator } from './creator';
 import { homeHtml, homeLine } from './home';
@@ -15,7 +15,9 @@ import { TEAM_NAMES } from './scene';
 export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
 import { sfx } from './sfx';
 import { bark } from './sounds';
-import { castList, rollHtml } from './valley/hud';
+import { castList } from './valley/hud';
+import { driveResults, gatesOf, restCard } from './valley/routes';
+import { SCORE } from '../shared/tuning';
 /** Whether sound and music are on, for the menu (main.ts fills these in). */
 export const audioState = { sound: () => true, music: () => true };
 
@@ -24,6 +26,9 @@ const store = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
 };
+
+/** Where this browser keeps its best on a course: points, or for The Drove, gates. */
+const bestKey = (c: CourseId) => (c === 'gentle' ? 'tac-best-trials' : `tac-best-${c}`);
 
 export class Panels {
   menuOpen = false;
@@ -40,7 +45,9 @@ export class Panels {
   readonly creator = new Creator((l) => this.setLook(l), () => this.fitness());
   /** Bot dogs fill the empty spots (the host's choice, remembered in this browser). */
   private bots = store.get('tac-bots') !== '0';
-  private bests: Record<CourseId, number> = { drive: Number(store.get('tac-best-drive') ?? 0) || 0, gentle: Number(store.get('tac-best-trials') ?? 0) || 0, tricky: Number(store.get('tac-best-tricky') ?? 0) || 0, wild: Number(store.get('tac-best-wild') ?? 0) || 0, challenge: Number(store.get('tac-best-challenge') ?? 0) || 0, highland: Number(store.get('tac-best-highland') ?? 0) || 0 };
+  private bests = Object.fromEntries((Object.keys(COURSES) as CourseId[]).map((c) => [c, Number(store.get(bestKey(c)) ?? 0) || 0])) as Record<CourseId, number>;
+  /** Which road the host has picked, remembered in this browser. */
+  private route: CourseId = DRIVES.find((d) => d === store.get('tac-route')) ?? 'drive';
   private best = 0;
   private newBest = false;
   private savedRun = '';
@@ -111,7 +118,11 @@ export class Panels {
       this.menuOpen = false;
     }
     if (act === 'drive') this.open('drive');
-    if (act === 'go') this.startPick('drive');
+    if (act === 'go') this.startPick(this.route);
+    if (act === 'route') {
+      [this.route, this.keys.lobby] = [v as CourseId, ''];
+      store.set('tac-route', v);
+    }
     if (act === 'meadow') [this.home, this.sheet] = [false, null];
     if (act === 'home') [this.home, this.sheet] = [true, null];
     if (act === 'help') this.menuOpen = true;
@@ -171,7 +182,7 @@ export class Panels {
     if (hk !== this.keys.home) {
       const was = this.keys.home;
       this.keys.home = hk;
-      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me), offer, best: this.bests.drive }) : '';
+      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me), offer, best: this.bests.drove }) : '';
       hydrate(post);
       post.hidden = !home;
       // The arms swing out when you arrive, not every time something on them changes.
@@ -232,7 +243,7 @@ export class Panels {
   /** Trials: keep this browser's best run, so solo play has a leaderboard of its own. */
   private recordBest(pub: PublicView): void {
     if (pub.phase !== 'results' || pub.mode !== 'trials') return;
-    const run = runTotal(pub.fieldScores, null);
+    const run = pub.course === 'drove' ? gatesOf(pub.fieldScores) : runTotal(pub.fieldScores, null);
     const id = JSON.stringify(pub.fieldScores);
     if (id === this.savedRun) return;
     this.savedRun = id;
@@ -241,7 +252,7 @@ export class Panels {
     this.best = Math.max(run, this.bests[c]);
     if (this.newBest) {
       this.bests[c] = run;
-      store.set(c === 'gentle' ? 'tac-best-trials' : `tac-best-${c}`, String(run));
+      store.set(bestKey(c), String(run));
     }
   }
 
@@ -252,7 +263,7 @@ export class Panels {
 
   private sheetHtml(sheet: Sheet, pub: PublicView, me: PrivateView): string {
     if (sheet === 'friends') return friendsSheet(pub, me, this.party ? (this.solo ? this.party.html() : this.party.html(pub, me)) : null, this.room);
-    const st: PlayState = { course: this.course, bots: this.bots, showBots: this.canBots, bests: this.bests };
+    const st: PlayState = { course: this.course, route: this.route, bots: this.bots, showBots: this.canBots, bests: this.bests };
     return sheet === 'versus' ? versusSheet(pub, me, st) : sheet === 'drive' ? driveSheet(pub, me, st) : trialsSheet(pub, me, st);
   }
 
@@ -273,13 +284,9 @@ export class Panels {
         <tr class="total"><td>Total</td><td class="t0">${a}</td><td class="t1">${b}</td></tr><tr><td class="quiet">Fields won</td><td class="t0">${wins[0]}</td><td class="t1">${wins[1]}</td></tr></tbody></table>${again}</div>`;
     }
     const run = runTotal(pub.fieldScores, null);
-    const drive = pub.fieldScores[0]?.[0]?.roll;
-    if (drive) {
-      const s = pub.fieldScores[0][0];
-      const all = s.penned === s.total;
-      return `<div class="sheet results"><h4>The Long Drive</h4><h2>${all ? 'All home before dark' : `${s.penned} of ${s.total} home`}</h2>
-        <p class="score-line"><b>${run}</b> points${this.newBest ? ' <span class="banner">New best!</span>' : ` <span class="quiet">best ${this.best}</span>`}</p>
-        <h3>The roll call</h3>${rollHtml(drive)}${again}</div>`;
+    if (DRIVES.includes(pub.course) && pub.fieldScores.length) {
+      const unit = pub.course === 'drove' ? ` gate${this.best === 1 ? '' : 's'}` : '';
+      return `<div class="sheet results">${driveResults(pub, run, this.newBest ? ' <span class="banner">New best!</span>' : ` <span class="quiet">best ${this.best}${unit}</span>`)}${again}</div>`;
     }
     // The Clean column only on courses with mud in them.
     const muddy = COURSES[pub.course].fields.some((f) => f.mud?.length);
@@ -304,15 +311,17 @@ function fieldCard(pub: PublicView, me: PrivateView): string {
   const f = pub.fieldScores[pub.fieldScores.length - 1];
   if (!f) return '';
   const field = fieldById(pub.fieldId);
+  if (pub.course === 'drove' && pub.mode === 'trials') return restCard(pub);
   const next = field.drive ? '<p class="quiet">Now for the roll call...</p>' : pub.fieldIdx + 1 < pub.fieldCount ? `<p class="quiet">Next field in a moment...</p>` : '<p class="quiet">Final scores in a moment...</p>';
   const col = (s: FieldScore) => {
     const rows = [
       [`Sheep penned`, `${s.penned}/${s.total}`, s.penned * 100],
       ['Time left', s.timeBonus ? '' : 'pen them all to earn it', s.timeBonus],
       ['Calm herding', 'settled flock, soft feet, few barks', s.calmBonus],
+      ...(s.strays ? [['Strays found', `${s.strays} brought home`, s.strays * SCORE.stray] as const] : []),
       ...(s.goatBonus ? [[s.goatBonus > 250 ? 'Goats!' : 'The goat!', 'penned', s.goatBonus] as const] : []),
       ...(field.mud?.length ? [['Clean dogs', s.cleanBonus > 140 ? 'not a speck of mud' : 'stayed out of the mud', s.cleanBonus] as const] : []),
-      ...(s.lost ? [['Lost sheep', `${s.lost} out the broken fence`, -s.lostPenalty] as const] : []),
+      ...(s.lost ? [['Lost sheep', field.drive ? `${s.lost} on the way` : `${s.lost} out the broken fence`, -s.lostPenalty] as const] : []),
     ];
     return `<div class="tally ${s.team === null ? '' : `team${s.team}`}">${s.team === null ? '' : `<h3>${TEAM_NAMES[s.team]}</h3>`}
       <ul>${rows.map(([a, b, c], i) => `<li style="--d:${0.2 + i * 0.35}s"><span>${a} <i>${b}</i></span><b class="${Number(c) < 0 ? 'bad' : ''}">${Number(c) < 0 ? '' : '+'}${c}</b></li>`).join('')}</ul>

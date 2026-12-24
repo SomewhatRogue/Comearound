@@ -18,7 +18,7 @@ export function publicView(room: Room): PublicView {
     mode: room.mode,
     hostId: room.hostId,
     fieldId: room.field.id,
-    fieldIdx: Math.min(room.fieldIdx, room.fieldCount - 1),
+    fieldIdx: room.fieldCount ? Math.min(room.fieldIdx, room.fieldCount - 1) : room.fieldIdx,
     fieldCount: room.fieldCount,
     timeLeft: Math.max(0, Math.ceil(room.timeLeft)),
     dogs: [...room.dogs.values()].map((d) => ({
@@ -32,7 +32,8 @@ export function publicView(room: Room): PublicView {
     pens: penCounts(room).map((c, i) => ({ count: c.count, quota: c.quota, closed: room.closedPens.includes(room.field.pens[i]) })),
     weather: { kind: room.weather.kind, flashes: room.weather.flashes, fx: r2(room.weather.fx), fz: r2(room.weather.fz) },
     wind: { x: r2(room.wind.x), z: r2(room.wind.z), s: r2(room.wind.s) },
-    ...(room.tractor ? { tractor: { x: r2(room.tractor.x), dir: room.tractor.dir, stopped: room.tractor.stopped, honks: room.tractor.honks } } : {}),
+    ...(room.traffic.length ? { traffic: room.traffic.map((t) => ({ kind: t.kind, z: t.z, x: r2(t.x), dir: t.dir, stopped: t.stopped, honks: t.honks })) } : {}),
+    ...(room.foxes.length ? { foxes: room.foxes.map((f) => ({ id: f.id, x: r2(f.x), z: r2(f.z), rot: r2(f.rot), mood: f.mood })) } : {}),
     fieldScores: room.fieldScores,
     leaderboard: room.leaderboard,
   };

@@ -56,7 +56,8 @@ export interface FieldDef {
   pens: Pen[];
   obstacles: Obstacle[];
   /** Flocks to spawn: where, how many, and (versus) whose. */
-  flocks: { x: number; z: number; n: number; team: 0 | 1 | null }[];
+  /** `ids`: these particular sheep. `stray`: waiting to be found, and nobody's until then. */
+  flocks: { x: number; z: number; n: number; team: 0 | 1 | null; ids?: number[]; stray?: boolean }[];
   goats: { x: number; z: number }[];
   streams?: Stream[];
   mud?: Circle[];
@@ -66,8 +67,8 @@ export interface FieldDef {
   /** An agility course, just for fun (its hurdles, tyre, tunnel and table are in `lowFences` too). */
   agility?: AgilityPiece[];
   wind?: Wind;
-  /** Rain makes sheep jumpy; a storm adds lightning that panics them and makes dogs cower. */
-  weather?: 'rain' | 'storm';
+  /** Rain makes sheep jumpy; a storm adds lightning that panics them and makes dogs cower. Snow only falls. */
+  weather?: 'rain' | 'storm' | 'snow';
   /** Sorting: two colours of sheep (white = team 0, black = team 1), each with its own pen. */
   sort?: boolean;
   /** Where dogs start, per team (co-op uses team 0). */
@@ -229,4 +230,4 @@ export function crossesWater(f: FieldDef, p: { x: number; z: number }, q: { x: n
   return false;
 }
 
-export { COURSES, PRACTICE, TRIALS, VERSUS, VERSUS_FIELDS, VERSUS_POOL, fieldById, type CourseId } from './levels';
+export { COURSES, DRIVES, PRACTICE, TRIALS, VERSUS, VERSUS_FIELDS, VERSUS_POOL, fieldById, type CourseId } from './levels';

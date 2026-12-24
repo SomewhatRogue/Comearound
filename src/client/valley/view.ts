@@ -1,6 +1,7 @@
 /**
  * The Long Drive on screen. Built once from the same FieldDef the rules use, then kept: land, sky,
- * grass that travels with you, trees, walls, the river, the farm and the village, and the tractor.
+ * grass that travels with you, trees, walls, the river, the farm and the village, and the traffic.
+ * The generated roads (shared/route.ts) go through the same code, with their own land and houses.
  */
 import * as THREE from 'three';
 import type { FieldDef } from '../../shared/field';
@@ -15,10 +16,12 @@ import { animateProps, windmillMesh } from '../props';
 import { AIR_GLSL, advanceAir, windUniforms } from '../windshader';
 import type { Stage } from '../scene';
 import { FEET, MAP, flowers, grass, grassUniforms, groundMaps, type GroundMaps } from './grass';
-import { WATER_Y, groundAt, groundLook, noise, riverDist, walkAt } from './ground';
+import { bramble } from '../hazardsview';
+import { WATER_Y, groundAt, groundLook, noise, riverDist, roadDist, walkAt } from './ground';
+import { LANDS, type LandLook } from './lands';
 import { hedgerows } from './hedges';
 import { dryStone, plant, seeThrough, type TreeKind, type TreeSpot } from './kit';
-import { buildPlaces, tractorRig, turnips, type Places, type TractorRig } from './places';
+import { buildPlaces, tractorRig, turnips, vanRig, type Places, type TractorRig } from './places';
 import { Daylight, farHills } from './sky';
 
 /** Puffs of smoke per chimney. */
@@ -29,60 +32,64 @@ export type Quality = 'high' | 'phone' | 'low';
 export class ValleyView {
   readonly group = new THREE.Group();
   readonly day = new Daylight();
-  private hills = farHills();
+  private land_: LandLook;
+  private hills: ReturnType<typeof farHills>;
   private water: WaterFx;
   private wildlife: Wildlife;
   private maps: GroundMaps;
   private places: Places;
-  private tractor: TractorRig;
-  private tractorX: number | null = null;
+  private traffic: { rig: TractorRig; x: number | null }[] = [];
   private smoke: { m: THREE.InstancedMesh; from: THREE.Vector3[] };
   private exhaust: THREE.InstancedMesh;
   private flies: THREE.Points;
   private flags: THREE.InstancedMesh;
   private flagAt: { p: THREE.Vector3; turn: number; ph: number }[] = [];
-  private river: THREE.Mesh;
   private blades: THREE.Mesh;
   /** How far through the day it is on screen (eased, so a jump in the clock never shows). */
   private dayT = 0;
 
-  constructor(private f: FieldDef, private q: Quality) {
+  constructor(readonly f: FieldDef, private q: Quality) {
     const g = this.group;
+    const L = (this.land_ = LANDS[f.drive!.land]);
+    this.hills = farHills(L.hills);
+    this.day.air = { c: L.air.c, k: L.air.k };
     this.maps = groundMaps(f, q === 'high');
-    grassUniforms.uLook.value = this.maps.look;
-    grassUniforms.uHeight.value = this.maps.height;
     g.add(this.day.dome, this.hills.group, this.land());
-    const span = q === 'high' ? [50, 66] : [32, 58];
-    grassUniforms.uSpan.value.set(span[0], span[1]);
     this.blades = grass(q === 'high' ? 52000 : q === 'phone' ? 17000 : 7000, q === 'high' ? 5 : q === 'phone' ? 4 : 3, q === 'high' ? 0.036 : 0.055);
-    g.add(this.blades, flowers(q === 'high' ? 5200 : 2000));
-    this.river = this.stream();
-    g.add(this.river, this.walls(), turnips(f));
+    g.add(this.blades);
+    if (L.flowers) g.add(flowers(Math.round((q === 'high' ? 5200 : 2000) * L.flowers)));
+    if (f.streams?.length) g.add(this.stream());
+    g.add(this.walls(), turnips(f));
     const spots = this.trees();
     const rng = new Rng(31);
-    g.add(hedgerows(f, q === 'high' ? 2.4 : 3.4, (x, z) => spots.push({ x: x + rng.range(-0.3, 0.3), z: z + rng.range(-0.3, 0.3), y: groundAt(f, x, z) - 0.15, s: rng.range(1.25, 1.95), turn: rng.range(0, 6.28), kind: 'bush', tint: new THREE.Color(rng.pick(['#6d9a45', '#5d8a42', '#7d9f4a', '#86a04a'])).multiplyScalar(rng.range(0.85, 1.05)), near: false })));
+    g.add(hedgerows(f, q === 'high' ? 2.4 : 3.4, (x, z) => spots.push({ x: x + rng.range(-0.3, 0.3), z: z + rng.range(-0.3, 0.3), y: groundAt(f, x, z) - 0.15, s: rng.range(1.25, 1.95), turn: rng.range(0, 6.28), kind: 'bush', tint: new THREE.Color(rng.pick(L.greens)).multiplyScalar(rng.range(0.85, 1.05)), near: false })));
     g.add(plant(spots));
     this.places = buildPlaces(f);
     g.add(this.places.solid, this.places.glass, this.places.signs);
     g.add(lowFences(f, (x, z) => groundAt(f, x, z)));
     for (const o of f.obstacles) {
-      if (o.kind !== 'rock' && o.kind !== 'hay') continue;
-      const m = o.kind === 'rock' ? rockMesh(o.r) : hayMesh(o.r);
+      if (o.kind !== 'rock' && o.kind !== 'hay' && o.kind !== 'bramble') continue;
+      const m = o.kind === 'rock' ? rockMesh(o.r) : o.kind === 'hay' ? hayMesh(o.r) : bramble(0, 0, o.r, rng);
       m.position.x += o.x;
       m.position.z += o.z;
       m.position.y += groundAt(f, o.x, o.z) - 0.03;
       g.add(m);
     }
     // The mill on the hill, sails turning.
+    const own = f.drive!.look;
+    const [mx, mz] = own ? [own % 2 ? 52 : -52, -40 + (own % 67)] : [52, -28];
     const mill = windmillMesh(1.7);
-    mill.position.set(52, groundAt(f, 52, -28) - 0.2, -28);
-    mill.rotation.y = -0.7;
+    mill.position.set(mx, groundAt(f, mx, mz) - 0.2, mz);
+    mill.rotation.y = mx > 0 ? -0.7 : 0.7;
     g.add(mill);
-    this.tractor = tractorRig();
-    g.add(this.tractor.root);
+    for (const road of f.drive!.roads) {
+      const rig = road.kind === 'van' ? vanRig() : tractorRig();
+      this.traffic.push({ rig, x: null });
+      g.add(rig.root);
+    }
     const puff = new THREE.MeshStandardMaterial({ color: '#f3ede2', transparent: true, opacity: 0.42, roughness: 1, depthWrite: false });
     this.smoke = { m: new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.4, 1), puff, this.places.smoke.length * PUFFS), from: this.places.smoke };
-    this.exhaust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), puff, 6);
+    this.exhaust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.16, 0), puff, 6 * Math.max(1, this.traffic.length));
     this.smoke.m.frustumCulled = this.exhaust.frustumCulled = false;
     g.add(this.smoke.m, this.exhaust);
     this.flags = this.bunting();
@@ -93,6 +100,28 @@ export class ValleyView {
     this.wildlife = new Wildlife(f, q !== 'high');
     g.add(this.wildlife.group);
     if (q === 'low') g.traverse((o) => (o.castShadow = o.receiveShadow = false));
+  }
+
+  /** On show: the grass reads this valley's maps, not another's. */
+  wake(): void {
+    this.group.visible = true;
+    grassUniforms.uLook.value = this.maps.look;
+    grassUniforms.uHeight.value = this.maps.height;
+    grassUniforms.uSpan.value.set(this.q === 'high' ? 50 : 32, this.q === 'high' ? 66 : 58);
+  }
+
+  /** Done with: hand back everything it holds. */
+  dispose(): void {
+    this.maps.look.dispose();
+    this.maps.height.dispose();
+    this.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh || o instanceof THREE.Points)) return;
+      o.geometry.dispose();
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      const m = (o as THREE.Mesh).material;
+      if (m instanceof THREE.MeshLambertMaterial && m.map) (m.map.dispose(), m.dispose());
+    });
+    this.group.removeFromParent();
   }
 
   /** The land: fine where you walk, coarser up the hillsides. */
@@ -204,24 +233,22 @@ export class ValleyView {
         const [t0, t1] = [i / n, (i + 1) / n];
         const q = { ax: s.ax + (s.bx - s.ax) * t0, az: s.az + (s.bz - s.az) * t0, bx: s.ax + (s.bx - s.ax) * t1, bz: s.az + (s.bz - s.az) * t1 };
         const [mx, mz] = [(q.ax + q.bx) / 2, (q.az + q.bz) / 2];
-        if (riverDist(f, mx, mz) < 1.4 || Math.abs(mz - d.road.z) < 2.5 || this.hedged(mz)) continue;
+        if (riverDist(f, mx, mz) < 1.4 || roadDist(d, mz) < 2.5 || this.hedged(mz)) continue;
         lines.push(q);
       }
     }
-    return dryStone(lines, (x, z) => groundAt(f, x, z), this.q === 'high' ? 0.5 : 0.72);
+    return dryStone(lines, (x, z) => groundAt(f, x, z), this.q === 'high' ? 0.5 : 0.72, this.land_.cope);
   }
-  private hedged = (z: number) => z < 25 && z > -21;
+  private hedged = (z: number) => this.f.drive!.hedged.some(([hi, lo]) => z < hi && z > lo);
 
   private trees(): TreeSpot[] {
     const f = this.f;
     const d = f.drive!;
     const rng = new Rng(2024);
     const out: TreeSpot[] = [];
-    const GREENS = ['#6d9a45', '#7fa84c', '#5d8a42', '#93b053', '#86a04a'];
-    const GOLD = ['#c9a23f', '#d08a3a', '#b9b04a'];
-    const FIR = ['#4d7a4c', '#5a8551', '#446f4b'];
+    const { greens: GREENS, gold: GOLD, firs: FIR, turned } = this.land_;
     const put = (x: number, z: number, kind: TreeKind, s: number, near: boolean) => {
-      const pal = kind === 'pine' ? FIR : kind === 'bush' ? GREENS : rng.next() < 0.13 ? GOLD : GREENS;
+      const pal = kind === 'pine' ? FIR : kind === 'bush' ? GREENS : rng.next() < turned ? GOLD : GREENS;
       out.push({ x, z, y: groundAt(f, x, z) - 0.08, s, turn: rng.range(0, 6.28), kind, tint: new THREE.Color(rng.pick(pal)).multiplyScalar(rng.range(0.92, 1.12)), near });
     };
     // Trees the rules know about.
@@ -234,13 +261,13 @@ export class ValleyView {
         if (this.hedged(z) && riverDist(f, x, z) > 1.6) put(x + rng.range(-0.15, 0.15), z, 'bush', rng.range(0.95, 1.3), true);
       }
     }
-    const clear = (x: number, z: number, r: number) => riverDist(f, x, z) > 2.5 + r && Math.abs(z - d.road.z) > 3 + r
+    const clear = (x: number, z: number, r: number) => riverDist(f, x, z) > 2.5 + r && roadDist(d, z) > 3 + r
       && !(z > 80 && z < 112 && Math.abs(x) < 32) && !(z < -66 && z > -132 && Math.abs(x) < 34);
-    // Owl Wood: thick either side of the lane, pines and birches with a few oaks.
-    for (let i = 0; i < (this.q === 'high' ? 210 : 130); i++) {
-      const z = rng.range(-67, -21);
+    // The woods: thick either side of the lane, pines and birches with a few oaks.
+    for (const [hi, lo] of d.woods) for (let i = 0; i < ((this.q === 'high' ? 210 : 130) * (hi - lo)) / 46; i++) {
+      const z = rng.range(lo - 1, hi - 1);
       const side = rng.next() < 0.5 ? -1 : 1;
-      const x = side < 0 ? rng.range(-40, 0) : rng.range(4, 44);
+      const x = d.look ? trackAt(d, z) + side * rng.range(3, 40) : side < 0 ? rng.range(-40, 0) : rng.range(4, 44);
       const o = -inside(d, x, z);
       if (o < 1.9 || !clear(x, z, 0.5) || out.some((t) => Math.hypot(t.x - x, t.z - z) < 1.9)) continue;
       const r = rng.next();
@@ -248,7 +275,7 @@ export class ValleyView {
     }
     // Along the lane and round the farm: the odd oak and birch.
     for (let i = 0; i < 90; i++) {
-      const [x, z] = [rng.range(-44, 44), rng.range(-20, 112)];
+      const [x, z] = [rng.range(-44, 44), rng.range(d.look ? -60 : -20, 112)];
       const o = -inside(d, x, z);
       // Never between the camera and you: only well outside the walls.
       if (o < 3 || !clear(x, z, 1) || out.some((t) => t.kind !== 'bush' && Math.hypot(t.x - x, t.z - z) < 6)) continue;
@@ -323,6 +350,7 @@ export class ValleyView {
    * `feet`: every dog and sheep on screen, for the grass to part round.
    */
   update(stage: Stage, pub: PublicView, you: { x: number; z: number } | null, look: { x: number; z: number }, day: number, time: number, dt: number, feet: { x: number; z: number; r: number }[]): void {
+    this.day.gloom += ((pub.weather.kind === 'storm' ? 1 : pub.weather.kind === 'rain' ? 0.7 : 0) - this.day.gloom) * Math.min(1, dt * 0.8);
     advanceAir(dt, pub.wind);
     windUniforms.uTime.value = time;
     this.dayT += (day - this.dayT) * (Math.abs(day - this.dayT) > 0.2 ? 1 : 1 - Math.exp(-dt * 1.2));
@@ -368,32 +396,36 @@ export class ValleyView {
     fm.uniforms.uPx.value = stage.renderer.getPixelRatio();
     this.flies.visible = fm.uniforms.uOn.value > 0;
 
-    this.driveTractor(pub, time, dt);
+    this.drive(pub, time, dt);
   }
 
-  private driveTractor(pub: PublicView, time: number, dt: number): void {
-    const t = pub.tractor;
-    const r = this.tractor.root;
-    r.visible = !!t;
-    this.exhaust.visible = !!t;
-    if (!t) return void (this.tractorX = null);
-    if (this.tractorX === null || Math.abs(this.tractorX - t.x) > 8) this.tractorX = t.x;
-    const before = this.tractorX;
-    this.tractorX += (t.x - this.tractorX) * (1 - Math.exp(-dt * 10));
-    const z = this.f.drive!.road.z;
-    const x = this.tractorX;
-    const y = (k: number) => groundAt(this.f, k, z);
-    const tilt = Math.atan2(y(x + 1.2) - y(x - 0.8), 2);
-    r.position.set(x, y(x) + (t.stopped ? 0.012 : 0.03) * Math.sin(time * 34), z);
-    r.rotation.set(0, t.dir > 0 ? 0 : Math.PI, tilt * t.dir);
-    for (const w of this.tractor.wheels) w.rotation.z -= (Math.abs(this.tractorX - before) / w.position.y) * 1;
-    this.tractor.lamps.emissiveIntensity = 0.2 + this.day.night * 3;
-    r.updateMatrixWorld();
-    const stack = this.v.copy(this.tractor.stack).applyMatrix4(r.matrixWorld).clone();
-    for (let i = 0; i < 6; i++) {
-      const k = (time * 1.1 + i / 6) % 1;
-      this.exhaust.setMatrixAt(i, this.m.compose(this.v.set(stack.x - t.dir * k * 0.9, stack.y + k * 1.3, stack.z), this.qn.identity(), this.s.setScalar((0.35 + k * 1.3) * (1 - k * k))));
-    }
+  /** The tractors and vans, where the room says they are. */
+  private drive(pub: PublicView, time: number, dt: number): void {
+    let puff = 0;
+    this.traffic.forEach((v, n) => {
+      const t = pub.traffic?.[n];
+      const { root: r, wheels, lamps } = v.rig;
+      r.visible = !!t;
+      if (!t) return void (v.x = null);
+      if (v.x === null || Math.abs(v.x - t.x) > 12) v.x = t.x;
+      const before = v.x;
+      v.x += (t.x - v.x) * (1 - Math.exp(-dt * (t.kind === 'van' ? 16 : 10)));
+      const x = v.x;
+      const y = (k: number) => groundAt(this.f, k, t.z);
+      const tilt = Math.atan2(y(x + 1.2) - y(x - 0.8), 2);
+      r.position.set(x, y(x) + (t.stopped ? 0.012 : 0.03) * Math.sin(time * 34), t.z);
+      r.rotation.set(0, t.dir > 0 ? 0 : Math.PI, tilt * t.dir);
+      for (const w of wheels) w.rotation.z -= Math.abs(x - before) / w.position.y;
+      lamps.emissiveIntensity = (t.kind === 'van' ? 0.9 : 0.2) + this.day.night * 3;
+      r.updateMatrixWorld();
+      const stack = this.v.copy(v.rig.stack).applyMatrix4(r.matrixWorld).clone();
+      for (let i = 0; i < 6; i++) {
+        const k = (time * 1.1 + i / 6) % 1;
+        this.exhaust.setMatrixAt(puff++, this.m.compose(this.v.set(stack.x - t.dir * k * 0.9, stack.y + k * (t.kind === 'van' ? 0.5 : 1.3), stack.z), this.qn.identity(), this.s.setScalar((0.35 + k * 1.3) * (1 - k * k))));
+      }
+    });
+    this.exhaust.count = puff;
+    this.exhaust.visible = puff > 0;
     this.exhaust.instanceMatrix.needsUpdate = true;
   }
 

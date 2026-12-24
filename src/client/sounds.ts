@@ -30,21 +30,33 @@ export class SoundDirector {
     bark(d.look, Math.max(0.15, 1 - dist / 30));
   }
 
-  private puttCd = 0;
-  private honks = -1;
-  /** The Long Drive: the tractor. */
+  private engineCd: number[] = [];
+  private honks: number[] = [];
+  private foxMood = new Map<number, string>();
+  /** The drives: tractors, vans and foxes, louder the nearer they are. */
   private drive(pub: PublicView, self: { x: number; z: number }, dt: number): void {
-    const t = pub.tractor;
-    if (!t || pub.phase !== 'playing') return void (this.honks = -1);
-    const road = -50;
-    const near = Math.max(0, 1 - Math.hypot(t.x - self.x, road - self.z) / 38);
-    this.puttCd -= dt;
-    if (near > 0 && this.puttCd <= 0) {
-      this.puttCd = t.stopped ? 0.21 : 0.12;
-      sfx.putt(near);
+    if (pub.phase !== 'playing') return void ([this.honks, this.engineCd] = [[], []], this.foxMood.clear());
+    (pub.traffic ?? []).forEach((t, i) => {
+      const van = t.kind === 'van';
+      const near = Math.max(0, 1 - Math.hypot(t.x - self.x, t.z - self.z) / (van ? 46 : 38));
+      this.engineCd[i] = (this.engineCd[i] ?? 0) - dt;
+      if (near > 0 && this.engineCd[i] <= 0) {
+        this.engineCd[i] = van ? 0.085 : t.stopped ? 0.21 : 0.12;
+        // Coming towards you it sounds higher than going away.
+        if (van) sfx.vroom(near, (self.x - t.x) * t.dir > 0 ? 1.12 : 0.9);
+        else sfx.putt(near);
+      }
+      if (this.honks[i] !== undefined && t.honks > this.honks[i] && near > 0) (van ? sfx.meep : sfx.honk)(near);
+      this.honks[i] = t.honks;
+    });
+    for (const f of pub.foxes ?? []) {
+      const was = this.foxMood.get(f.id);
+      this.foxMood.set(f.id, f.mood);
+      if (!was || was === f.mood) continue;
+      const near = Math.max(0.2, 1 - Math.hypot(f.x - self.x, f.z - self.z) / 45);
+      if (f.mood === 'dash') sfx.yap(near);
+      if (f.mood === 'run') sfx.whine(near);
     }
-    if (this.honks >= 0 && t.honks > this.honks && near > 0) sfx.honk(near);
-    this.honks = t.honks;
   }
 
   bleat(dist: number): void {

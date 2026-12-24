@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { FieldDef } from '../../shared/field';
 import { inside } from '../../shared/valley';
-import { groundAt, noise, quilt, riverDist, unquilt } from './ground';
+import { groundAt, noise, quilt, riverDist, roadDist, unquilt } from './ground';
+import { LANDS } from './lands';
 
 const REACH = { x: 150, z0: -205, z1: 124 };
 
@@ -14,9 +15,9 @@ export function hedgerows(f: FieldDef, step: number, bush: (x: number, z: number
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
-  const [dark, light] = [new THREE.Color('#33502a'), new THREE.Color('#6f9343')];
+  const [dark, light] = LANDS[d.land].hedge.map((c) => new THREE.Color(c));
   const free = (x: number, z: number) => Math.abs(x) < REACH.x && z > REACH.z0 && z < REACH.z1 && inside(d, x, z) < -7
-    && riverDist(f, x, z) > 5 && Math.abs(z - d.road.z) > 5 && !(z < -64 && z > -134 && Math.abs(x) < 36) && !(z > 78 && Math.abs(x) < 34);
+    && riverDist(f, x, z) > 5 && roadDist(d, z) > 5 && !(z < -64 && z > -134 && Math.abs(x) < 36) && !(z > 78 && Math.abs(x) < 34);
 
   const run = (pts: [number, number][]) => {
     let last = -1;

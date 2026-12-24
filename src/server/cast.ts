@@ -155,7 +155,7 @@ function followOn(room: Room, s: Sheep, q: Quirk): void {
     [q.ax, q.az] = [q.ax + ax, q.az + az];
     return;
   }
-  const lead = room.sheep[0];
+  const lead = room.sheep.find((o) => o.id === 1);
   if (!lead || lead.lost || lead === s) return;
   const d = Math.hypot(lead.x - s.x, lead.z - s.z);
   if (d < FOLLOW_NEAR && d > 2 && lead.z < s.z - 1 && Math.hypot(lead.vx, lead.vz) > 0.5) {
@@ -174,7 +174,7 @@ export function noteArrivals(room: Room, isIn: (s: Sheep) => boolean): void {
 /** The roll call: every named sheep, whether she made it, and how much of her habit you saw. */
 export function rollCall(room: Room, isIn: (s: Sheep) => boolean): RollStat[] | undefined {
   if (!room.field.drive) return undefined;
-  return room.sheep.filter((s) => castOf(s.id)).map((s) => ({ id: s.id, order: !s.lost && isIn(s) ? s.order || 1 : 0, count: Math.round(s.deeds ?? 0) }));
+  return room.sheep.filter((s) => castOf(s.id) && s.mood !== MOOD.waiting).map((s) => ({ id: s.id, order: !s.lost && isIn(s) ? s.order || 1 : 0, count: Math.round(s.deeds ?? 0) }));
 }
 
 /** Keep a grazing spot inside the valley's walls. */

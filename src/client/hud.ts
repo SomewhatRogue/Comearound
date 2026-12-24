@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { fieldById } from '../shared/field';
 import type { PrivateView, PublicView } from '../shared/protocol';
+import { needFor, parseLeg } from '../shared/route';
+import { MOOD } from '../shared/valley';
 import { TEAM_NAMES } from './scene';
 import { sfx } from './sfx';
 import { drawStamina } from './stamina';
@@ -23,7 +25,7 @@ export class Hud {
     const field = fieldById(pub.fieldId);
     const run = pub.phase !== 'lobby';
     document.body.classList.toggle('driving', !!field.drive && pub.phase !== 'lobby');
-    $('phase').textContent = pub.phase === 'lobby' ? 'The Meadow' : field.drive ? this.place || field.name : `${field.name} · ${pub.fieldIdx + 1}/${pub.fieldCount}`;
+    $('phase').textContent = pub.phase === 'lobby' ? 'The Meadow' : field.drive ? `${parseLeg(field.id)?.kind === 'drove' ? `${pub.fieldIdx + 1} \u00b7 ` : ''}${this.place || field.name}` : `${field.name} · ${pub.fieldIdx + 1}/${pub.fieldCount}`;
     const playing = pub.phase === 'playing';
     $('clock').style.display = playing ? '' : 'none';
     const mm = Math.floor(pub.timeLeft / 60);
@@ -35,13 +37,17 @@ export class Hud {
     const teams: (0 | 1 | null)[] = (pub.mode === 'versus' || sort) && run ? [0, 1] : [null];
     const quotas = pub.pens.some((p) => p.quota !== null) && run;
     const counts = quotas ? pub.pens.map((p) => ({ t: null as 0 | 1 | null, n: p.count, of: p.quota ?? 0, done: p.closed })) : teams.map((t) => {
-      const mine = pub.sheep.filter((s) => t === null || s.team === t);
+      // Strays nobody has found yet aren't yours to count.
+      const mine = pub.sheep.filter((s) => (t === null || s.team === t) && s.mood !== MOOD.waiting);
       return { t, n: mine.filter((s) => s.penned).length, of: mine.filter((s) => !s.lost).length, done: false };
     });
-    const ck = JSON.stringify(counts);
+    // The Drove: how many this gate wants.
+    const leg = run ? parseLeg(field.id) : null;
+    const need = leg?.kind === 'drove' ? needFor(leg.n) : 0;
+    const ck = JSON.stringify([counts, need]);
     if (ck !== this.countKey) {
       this.countKey = ck;
-      $('pens').innerHTML = counts.map((c) => `<div class="pen-count ${c.done ? 'done' : ''} ${quotas && c.n > c.of ? 'over' : ''} ${c.t === null ? '' : sort ? `wool${c.t}` : `team${c.t}`}"><span class="sheep-ico"></span><b>${c.n}</b>/${c.of}${c.t === null ? '' : ` <i>${sort ? (c.t ? 'Black' : 'White') : TEAM_NAMES[c.t]}</i>`}</div>`).join('');
+      $('pens').innerHTML = counts.map((c) => `<div class="pen-count ${c.done || (need && c.n >= need) ? 'done' : ''} ${quotas && c.n > c.of ? 'over' : ''} ${c.t === null ? '' : sort ? `wool${c.t}` : `team${c.t}`}"><span class="sheep-ico"></span><b>${c.n}</b>/${c.of}${need ? ` <i>wants ${need}</i>` : ''}${c.t === null ? '' : ` <i>${sort ? (c.t ? 'Black' : 'White') : TEAM_NAMES[c.t]}</i>`}</div>`).join('');
     }
 
     // Wind: an arrow the way it blows (north is up on screen), bolder when it's strong.
@@ -76,7 +82,13 @@ export class Hud {
       el.hidden = !ik;
       if (ik) {
         const team = pub.mode === 'versus' && self ? `<p class="team team${self.team}">You're on <b>${TEAM_NAMES[self.team]}</b>. Your sheep wear ${TEAM_NAMES[self.team].toLowerCase()} paint.</p>` : '';
-        el.innerHTML = `<h4>${field.drive ? 'High Fold Farm to Thistlewick' : `Field ${pub.fieldIdx + 1} of ${pub.fieldCount}`}</h4><h2>${field.name}</h2>${team}<p>${TIPS[field.id] ?? ''}</p>`;
+        const leg = parseLeg(field.id);
+        const d = field.drive;
+        const endless = leg?.kind === 'drove' && d;
+        const over = endless ? `The Drove, leg ${leg.n + 1}` : d ? `${d.from} to ${d.to}` : `Field ${pub.fieldIdx + 1} of ${pub.fieldCount}`;
+        const title = endless ? `On to ${d.to}` : field.name;
+        const tip = endless ? `${d.fresh ? `<b class="new">New</b> ${d.fresh}<br>` : ''}Their gate wants ${needFor(leg.n)} sheep.${leg.n ? '' : ' Pick up any strays you find.'}` : TIPS[leg?.kind ?? field.id] ?? '';
+        el.innerHTML = `<h4>${over}</h4><h2>${title}</h2>${team}<p>${tip}</p>`;
         el.classList.remove('play');
         void el.offsetWidth;
         el.classList.add('play');
@@ -137,6 +149,9 @@ export class Hud {
 }
 
 const TIPS: Record<string, string> = {
+  harvest: 'Two tractors and a great many turnips. Somebody is lost out there too.',
+  moor: 'Find the bridge, mind the bogs, and keep the stragglers close: there is a fox.',
+  snow: 'The post van will not stop for anybody. Look both ways, then all of them at once.',
   valley: 'Get the whole flock to the fold on the green before dark. Mind the goat.',
   brook: 'Sheep won\'t swim. Find a bridge. Mind the mud.',
   lane: 'The north fence is broken and the wind blows that way. Keep downwind of them.',

@@ -5,15 +5,18 @@
  * then a score card. Score = penned sheep + time left (only if you penned them all) + calm
  * herding (a settled flock, soft feet, few barks: calm.ts) + the goat, if you managed to pen it.
  */
-import { COURSES, VERSUS_POOL, inPen } from '../shared/field';
+import { COURSES, VERSUS_POOL, fieldById, inPen, type FieldDef } from '../shared/field';
+import { DROVE_MAX, isRoute, legId, needFor } from '../shared/route';
 import type { FieldScore, Mode } from '../shared/protocol';
 import { HAZARD, SCORE } from '../shared/tuning';
 import { staminaOf } from './dogs';
+import { MOOD } from '../shared/valley';
 import { isPenned, spawnFlock } from './flock';
 import { goatPenned, makeGoats } from './goat';
 import { startWind } from './wind';
 import { noteArrivals, rollCall } from './cast';
-import { startTractor } from './tractor';
+import { startFoxes } from './fox';
+import { startTraffic } from './traffic';
 import { startWeather } from './weather';
 import { activeDogs, type Room } from './state';
 import { calmScore, freshCalm, sampleCalm } from './calm';
@@ -21,13 +24,18 @@ import { calmScore, freshCalm, sampleCalm } from './calm';
 /** The intro: long enough for the camera tour (pen, sheep, your dog). */
 export const INTRO_SEC = 6;
 export const CARD_SEC = 6;
+/** Between legs of The Drove: long enough to read what's coming (and to build it, on a slow phone). */
+export const REST_SEC = 9;
 
 export function startRun(room: Room, mode: Mode): void {
   room.mode = mode;
   room.fieldIdx = 0;
   // A versus match: three different fields, drawn from the pool.
   room.versusFields = room.rng.shuffle([...VERSUS_POOL]).slice(0, 3);
-  room.fieldCount = mode === 'trials' ? COURSES[room.course].fields.length : room.versusFields.length;
+  // The generated roads: a new one each run. The Drove has no last leg (a count of 0).
+  room.seed = 1 + room.rng.int(99999);
+  room.carry = null;
+  room.fieldCount = mode !== 'trials' ? room.versusFields.length : room.course === 'drove' ? 0 : COURSES[room.course].fields.length || 1;
   room.fieldScores = [];
   const dogs = room.rng.shuffle(activeDogs(room));
   // Versus: alternate so teams stay even (humans were added first, so they spread across teams).
@@ -35,13 +43,19 @@ export function startRun(room: Room, mode: Mode): void {
   startField(room);
 }
 
+function fieldNow(room: Room): FieldDef {
+  if (room.mode !== 'trials') return room.versusFields[room.fieldIdx];
+  return isRoute(room.course) ? fieldById(legId(room.course, room.seed, room.fieldIdx)) : COURSES[room.course].fields[room.fieldIdx];
+}
+
 export function startField(room: Room): void {
-  room.field = room.mode === 'trials' ? COURSES[room.course].fields[room.fieldIdx] : room.versusFields[room.fieldIdx];
+  room.field = fieldNow(room);
   room.sheep = spawnFlock(room);
   room.goats = makeGoats(room);
   startWind(room);
   startWeather(room);
-  startTractor(room);
+  startTraffic(room);
+  startFoxes(room);
   room.holdFor = [0, 0];
   room.closedPens = [];
   room.doneAt = [null, null];
@@ -79,7 +93,7 @@ export function tally(room: Room, team: 0 | 1 | null): { penned: number; total: 
     return { penned: counts.reduce((n, c) => n + Math.min(c.count, c.quota ?? 0), 0), total };
   }
   // Lost sheep (out through a gap) no longer count toward "all in": they cost points instead.
-  const mine = room.sheep.filter((s) => (team === null || s.team === team) && !s.lost);
+  const mine = room.sheep.filter((s) => (team === null || s.team === team) && !s.lost && s.mood !== MOOD.waiting);
   return { penned: mine.filter((s) => isPenned(room.field, s)).length, total: mine.length };
 }
 
@@ -92,6 +106,14 @@ export function tickRound(room: Room, dt: number): void {
   if (room.phase === 'fieldEnd') {
     room.timeLeft -= dt;
     if (room.timeLeft > 0) return;
+    if (room.course === 'drove' && room.mode === 'trials') {
+      // Enough of them got in: they rest, and on you go. Not enough: that's as far as it went.
+      const home = room.sheep.filter((q) => !q.lost && isPenned(room.field, q));
+      if (home.length < needFor(room.fieldIdx)) return finishRun(room);
+      room.carry = home.map((q) => q.id).slice(0, DROVE_MAX);
+      room.fieldIdx++;
+      return startField(room);
+    }
     room.fieldIdx++;
     if (room.fieldIdx < room.fieldCount) return startField(room);
     return finishRun(room);
@@ -129,16 +151,21 @@ export function scoreField(room: Room, team: 0 | 1 | null): FieldScore {
   const lostPenalty = lost * HAZARD.lostPenalty;
   // Clean dogs: on a field with mud, points for how clean the team's dogs are at the end.
   const cleanBonus = room.field.mud?.length && dogs.length ? Math.round(HAZARD.cleanBonus * (1 - dogs.reduce((n, d) => n + d.mud, 0) / dogs.length)) : 0;
-  const score = Math.max(0, penned * SCORE.perSheep + timeBonus + calmBonus + goatBonus + cleanBonus - lostPenalty);
-  return { team, penned, total, timeBonus, calmBonus, goatBonus, lost, lostPenalty, cleanBonus, score, roll: rollCall(room, (s) => isPenned(room.field, s)) };
+  // Strays found on the way and brought in.
+  const lostOnes = room.field.flocks.flatMap((f) => (f.stray ? f.ids ?? [] : []));
+  const strays = room.sheep.filter((s) => lostOnes.includes(s.id) && !s.lost && s.mood !== MOOD.waiting && isPenned(room.field, s)).length;
+  const score = Math.max(0, strays * SCORE.stray + penned * SCORE.perSheep + timeBonus + calmBonus + goatBonus + cleanBonus - lostPenalty);
+  return { team, penned, total, timeBonus, calmBonus, goatBonus, lost, lostPenalty, cleanBonus, strays, score, roll: rollCall(room, (s) => isPenned(room.field, s)) };
 }
 
 export function endField(room: Room): void {
   const teams: (0 | 1 | null)[] = room.mode === 'versus' ? [0, 1] : [null];
+  // Only the latest leg keeps its roll call: every snapshot carries these.
+  for (const f of room.fieldScores) for (const q of f) delete q.roll;
   room.fieldScores.push(teams.map((t) => scoreField(room, t)));
   for (const d of room.dogs.values()) [d.dx, d.dz] = [0, 0];
   room.phase = 'fieldEnd';
-  room.timeLeft = CARD_SEC;
+  room.timeLeft = room.course === 'drove' && room.mode === 'trials' ? REST_SEC : CARD_SEC;
 }
 
 export function finishRun(room: Room): void {

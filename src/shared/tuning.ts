@@ -141,6 +141,43 @@ export const TRACTOR = {
   scare: 7,
 };
 
+/** The post van: fast, frequent, and not stopping. */
+export const VAN = {
+  speed: 13,
+  turn: 46,
+  /** Seconds between one pass and the next. */
+  rest: [6, 11] as [number, number],
+  honkAt: 22,
+  scare: 9,
+  /** Half its width and length, for bumping into. */
+  half: 1.15,
+  long: 1.9,
+};
+
+export const FOX = {
+  stalk: 3.6,
+  /** Keeping up with the flock behind the wall. */
+  prowl: 4.6,
+  dash: 7,
+  drag: 2.9,
+  run: 7.5,
+  /** How far it looks for a sheep, how close it gets before it goes for her. */
+  sees: 30,
+  pounce: 6,
+  /** Only if no dog is within this of her. */
+  nerve: 6.2,
+  /** A dog this close (nearer still if it has hold of one), or a bark this close, sends it off. */
+  shy: 4,
+  dropAt: 2.6,
+  hears: 9.5,
+  /** How long it stays away: seen off, or fed. */
+  away: [13, 21] as [number, number],
+  fed: 45,
+};
+
+/** Strays: a dog this close and she's found. */
+export const FOUND_AT = 3.4;
+
 export const SCORE = {
   perSheep: 100,
   perSecondLeft: 4,
@@ -150,6 +187,8 @@ export const SCORE = {
   /** Average flock fear at which the calm-flock part reaches zero. */
   calmFearScale: 0.3,
   goatPenned: 250,
+  /** Each stray you find and get home. */
+  stray: 150,
   /** All sheep penned and held for this long ends the field early. */
   holdToFinish: 2.5,
 };

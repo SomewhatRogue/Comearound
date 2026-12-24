@@ -7,29 +7,32 @@
  * - a bark kicks every sheep in earshot away fast and makes them panic
  * Penned sheep are calmer, so a held pen stays held.
  */
-import { distToSeg, gateOf, inMud, inPen, outOfField, type FieldDef } from '../shared/field';
-import { DOG, GOAT, HAZARD, SHEEP, WEATHER } from '../shared/tuning';
-import { MOOD, leftAt, nextWay, rightAt } from '../shared/valley';
+import { distToSeg, gateOf, inMud, inPen, jumpableHalf, outOfField, type FieldDef } from '../shared/field';
+import { DOG, FOUND_AT, GOAT, HAZARD, SHEEP, WEATHER } from '../shared/tuning';
+import { MOOD, castOf, leftAt, nextWay, rightAt } from '../shared/valley';
 import { habit, insideDrive } from './cast';
 import { hazardForces } from './hazards';
-import { tractorPush } from './tractor';
+import { foxPush } from './fox';
+import { trafficPush } from './traffic';
 import { isDown } from './dogs';
 import { inLineup } from './lobby';
 import { clampLen, collide, separate } from './physics';
-import type { Room, Sheep } from './state';
+import { sayAll, type Room, type Sheep } from './state';
 
 export function spawnFlock(room: Room): Sheep[] {
   const out: Sheep[] = [];
   let id = 1;
-  for (const f of room.field.flocks) {
-    for (let i = 0; i < f.n; i++) {
+  room.field.flocks.forEach((f, k) => {
+    // The Drove: whoever got home last time sets off this time.
+    const ids = f.ids ?? (k === 0 ? room.carry : null);
+    for (let i = 0; i < (ids?.length ?? f.n); i++) {
       const a = room.rng.next() * Math.PI * 2;
-      const r = Math.sqrt(room.rng.next()) * 2.5;
+      const r = f.stray ? 0 : Math.sqrt(room.rng.next()) * Math.max(2.5, Math.sqrt(ids?.length ?? 0) * 0.75);
       const x = f.x + Math.cos(a) * r;
       const z = f.z + Math.sin(a) * r;
-      out.push({ id: id++, x, z, vx: 0, vz: 0, rot: room.rng.range(-3, 3), fear: 0, startle: 0, team: f.team, wx: x, wz: z, wanderT: room.rng.range(0, 4), lost: false });
+      out.push({ id: ids?.[i] ?? id++, x, z, vx: 0, vz: 0, rot: room.rng.range(-3, 3), fear: 0, startle: 0, team: f.team, wx: x, wz: z, wanderT: room.rng.range(0, 4), lost: false, ...(f.stray ? { mood: MOOD.waiting } : {}) });
     }
-  }
+  });
   return out;
 }
 
@@ -45,7 +48,11 @@ export function tickFlock(room: Room, dt: number): void {
   const before = flock.map((s) => ({ x: s.x, z: s.z }));
   const pennedNow = flock.map((s) => isPenned(room.field, s));
   for (const s of flock) {
-    if (s.lost) continue;
+    if (s.lost || s.mood === MOOD.carried) continue;
+    if (s.mood === MOOD.waiting) {
+      waitToBeFound(room, s, dogs, dt);
+      continue;
+    }
     const penned = pennedNow[flock.indexOf(s)];
     const hb = habit(room, s, dogs, penned, dt);
     const calm = penned ? SHEEP.pennedCalm : 1;
@@ -64,7 +71,7 @@ export function tickFlock(room: Room, dt: number): void {
       const dz = o.z - s.z;
       const d = Math.hypot(dx, dz);
       // Button trotting after a dog isn't going anywhere the others should follow (cast.ts).
-      const company = o.mood !== MOOD.following;
+      const company = o.mood !== MOOD.following && !away(o);
       if (company && d < nearD) [near, nearD] = [o, d];
       if (company && d < SHEEP.cohesion) {
         cx += o.x; cz += o.z; vx += o.vx; vz += o.vz; n++;
@@ -152,11 +159,15 @@ export function tickFlock(room: Room, dt: number): void {
     ax += hf.ax;
     az += hf.az;
     push = Math.max(push, hf.push);
-    // Her own ideas (named sheep, cast.ts), and the tractor.
+    // Her own ideas (named sheep, cast.ts), the fox, and the traffic.
     ax += hb.ax;
     az += hb.az;
     if (hb.ax || hb.az) push = Math.max(push, 0.12);
-    const tr = tractorPush(room, s);
+    const fx = foxPush(room, s);
+    ax += fx.ax;
+    az += fx.az;
+    push = Math.max(push, fx.push);
+    const tr = trafficPush(room, s);
     az += tr.az;
     push = Math.max(push, tr.push);
 
@@ -220,6 +231,36 @@ export function tickFlock(room: Room, dt: number): void {
       }
     }
 
+    // Pushed straight at a rock, a tree or a bale: slip round it rather than stand there pinned.
+    for (const o of room.field.obstacles) {
+      if (o.kind === 'pond' || o.kind === 'bramble') continue;
+      const [dx, dz] = [o.x - s.x, o.z - s.z];
+      const d = Math.hypot(dx, dz) || 1e-3;
+      const edge = d - o.r - SHEEP.radius;
+      const into = (ax * dx + az * dz) / d;
+      if (edge > 0.9 || into <= 0) continue;
+      const [nx, nz] = [dx / d, dz / d];
+      const side = Math.abs(ax * nz - az * nx) > 0.05 * into ? Math.sign(ax * nz - az * nx) : s.id % 2 ? 1 : -1;
+      const k = into * (1 - Math.max(0, edge) / 0.9);
+      ax += -nx * k * 0.8 + nz * side * k * 1.1;
+      az += -nz * k * 0.8 - nx * side * k * 1.1;
+    }
+
+    // The same with a log or a low wall across the way: along it, to whichever end is nearer.
+    for (const l of room.field.lowFences ?? []) {
+      const [ex, ez] = [l.b[0] - l.a[0], l.b[1] - l.a[1]];
+      const len = Math.hypot(ex, ez) || 1;
+      const t = Math.max(0, Math.min(1, ((s.x - l.a[0]) * ex + (s.z - l.a[1]) * ez) / (len * len)));
+      const [dx, dz] = [l.a[0] + ex * t - s.x, l.a[1] + ez * t - s.z];
+      const d = Math.hypot(dx, dz) || 1e-3;
+      const into = (ax * dx + az * dz) / d;
+      if (d > jumpableHalf(l) + SHEEP.radius + 0.7 || into <= 0) continue;
+      const along = (ax * ex + az * ez) / len;
+      const way = (Math.abs(along) > 0.6 * into ? Math.sign(along) : t > 0.5 ? 1 : -1) * into * 1.1;
+      ax += (ex / len) * way - (dx / d) * into * 0.5;
+      az += (ez / len) * way - (dz / d) * into * 0.5;
+    }
+
     // Integrate: scared sheep run, calm sheep amble.
     s.vx = (s.vx + ax * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
     s.vz = (s.vz + az * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
@@ -239,7 +280,7 @@ export function tickFlock(room: Room, dt: number): void {
     if (Math.hypot(s.vx, s.vz) > 0.15) s.rot = Math.atan2(s.vx, s.vz);
     s.fear = Math.max(0, s.fear - 0.12 * dt);
   }
-  const live = flock.filter((s) => !s.lost);
+  const live = flock.filter((s) => !s.lost && s.mood !== MOOD.carried);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) separate(live[i], live[j], SHEEP.radius * 2);
   // Sheep give way to dogs entirely (a dog can stand in a gap and block it).
   // (Dogs waiting in the lobby's row included: sheep don't fear them, but don't walk through them.)
@@ -247,7 +288,7 @@ export function tickFlock(room: Room, dt: number): void {
   for (const s of live) for (const d of bodies) separate(s, d, SHEEP.radius + DOG.radius, 1);
   // Being shoved never puts a sheep through a fence.
   flock.forEach((s, i) => {
-    if (s.lost) return;
+    if (s.lost || s.mood === MOOD.carried) return;
     [s.x, s.z] = collide(room.field, s.x, s.z, SHEEP.radius, { from: before[i], leak: true, closed: room.closedPens });
     // Out through a gap in the fence: gone.
     if (outOfField(room.field, s.x, s.z, 1.2)) {
@@ -255,6 +296,19 @@ export function tickFlock(room: Room, dt: number): void {
       if (room.phase === 'playing') for (const d of dogs) room.emit(d.id, { kind: 'toast', text: 'A sheep got out through the broken fence!' });
     }
   });
+}
+
+/** Not with the flock: a stray nobody's found yet, or one a fox has hold of. */
+export const away = (s: Sheep): boolean => s.mood === MOOD.waiting || s.mood === MOOD.carried;
+
+/** A stray stands about where she got to until a dog comes for her. Then she's one of yours. */
+function waitToBeFound(room: Room, s: Sheep, dogs: { id: string; x: number; z: number; look: { name: string } }[], dt: number): void {
+  s.wanderT -= dt;
+  if (s.wanderT <= 0) [s.wanderT, s.rot] = [room.rng.range(2, 5), s.rot + room.rng.range(-1.2, 1.2)];
+  const by = dogs.find((d) => Math.hypot(d.x - s.x, d.z - s.z) < FOUND_AT);
+  if (!by || room.phase !== 'playing') return;
+  Object.assign(s, { mood: MOOD.none, quirkT: 0, fear: 0, wx: s.x, wz: s.z });
+  sayAll(room, `${by.look.name} found ${castOf(s.id)?.name ?? 'a lost sheep'}! ${castOf(s.id)?.line ?? 'One more for the flock.'}`);
 }
 
 const clampIn = (v: number, m: number) => Math.max(-m, Math.min(m, v));

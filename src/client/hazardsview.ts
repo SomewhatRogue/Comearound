@@ -153,7 +153,7 @@ function mud(x: number, z: number, r: number, rng: Rng): THREE.Group {
   return g;
 }
 
-function bramble(x: number, z: number, r: number, rng: Rng): THREE.Group {
+export function bramble(x: number, z: number, r: number, rng: Rng): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i < 4; i++) {
     const a = rng.range(0, 6.28);

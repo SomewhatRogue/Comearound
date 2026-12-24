@@ -8,7 +8,8 @@ import { bridgeEnds, penWalls, gateOf, type FieldDef } from '../../shared/field'
 import { leftAt, rightAt } from '../../shared/valley';
 import { Rng } from '../../shared/rng';
 import { Baker, gable } from './kit';
-import { WATER_Y, groundAt } from './ground';
+import { WATER_Y, groundAt, turnipPatches } from './ground';
+import { LANDS } from './lands';
 
 const STONE = '#c9bda3';
 const SLATE = '#5d6672';
@@ -102,13 +103,24 @@ export function buildPlaces(f: FieldDef): Places {
   const smoke: THREE.Vector3[] = [];
   const Y = (x: number, z: number) => groundAt(f, x, z);
 
-  // High Fold Farm: the house to the west, a red barn to the east.
-  house(b, g, -19, Y(-17, 93), 93, 1.25, { w: 9, d: 5.4, h: 3.9, roof: 2.4, wall: WHITE, top: SLATE, door: '#3d6b58' }, smoke);
-  const by = Y(18, 92);
-  b.place(20.5, by, 91, -1.2);
-  b.box(10, 4.6, 7, '#a8442f', 0, 2, 0);
-  b.add(gable(10, 2.8, 7), '#a8442f', 0, 4.3, 0);
-  for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(10.8, 0.2, 5, 10, 1, 3), '#6b6f76', 0, 5.72, s * 1.86, s * Math.atan2(2.8, 3.5), 0, 0, 0.1);
+  // Each generated road gets its own farm and village: sides swapped, walls and doors repainted,
+  // some houses not there at all. `look` 0 is the Long Drive's, just as it was.
+  const own = d.look > 0;
+  const vary = new Rng(d.look || 1);
+  const snow = LANDS[d.land].roof;
+  const S = own && vary.next() < 0.5 ? -1 : 1;
+  const WALLS = [WHITE, STONE, '#e9cfa4', '#dfc2b0', '#e6dcc0', '#d9d2c4'];
+  const DOORS = ['#4a6da0', '#a8442f', '#3d6b58', '#7a4a8a', '#8a2f2a', '#40708a', '#5a6b38', '#a85a2f'];
+  const paint = (o: House): House => ({ ...o, ...(own ? { wall: vary.pick(WALLS), door: vary.pick(DOORS) } : {}), ...(snow ? { top: snow } : {}) });
+  const BARN = own ? vary.pick(['#a8442f', '#8c6a4a', '#5f7a6a', '#9a8f7c']) : '#a8442f';
+
+  // The farm: the house one side, a barn the other.
+  house(b, g, -19 * S, Y(-17 * S, 93), 93, 1.25 * S, paint({ w: 9, d: 5.4, h: 3.9, roof: 2.4, wall: WHITE, top: SLATE, door: '#3d6b58' }), smoke);
+  const by = Y(18 * S, 92);
+  b.place(20.5 * S, by, 91, -1.2 * S);
+  b.box(10, 4.6, 7, BARN, 0, 2, 0);
+  b.add(gable(10, 2.8, 7), BARN, 0, 4.3, 0);
+  for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(10.8, 0.2, 5, 10, 1, 3), snow ?? '#6b6f76', 0, 5.72, s * 1.86, s * Math.atan2(2.8, 3.5), 0, 0, 0.1);
   b.box(3.2, 3.2, 0.14, '#7d2f20', 0, 1.6, 3.5);
   for (const [w, h, x, y, r] of [[0.2, 3.3, -1.6, 1.6, 0], [0.2, 3.3, 1.6, 1.6, 0], [3.4, 0.2, 0, 3.25, 0], [0.18, 4.3, 0, 1.6, 0.76], [0.18, 4.3, 0, 1.6, -0.76]]) b.box(w, h, 0.1, WHITE, x, y, 3.6, 0, 0, r);
   b.box(1.2, 1.2, 0.12, WHITE, 0, 5.2, 3.5);
@@ -121,7 +133,7 @@ export function buildPlaces(f: FieldDef): Places {
   for (const x of [leftAt(d, gz), rightAt(d, gz)]) b.place(x, Y(x, gz), gz).box(0.36, 3.1, 0.36, OAK, 0, 1.4, 0);
   b.place(0, Y(0, gz), gz).box(rightAt(d, gz) - leftAt(d, gz) + 0.9, 0.3, 0.24, OAK, 0, 2.95, 0).box(3.9, 0.84, 0.1, OAK, 0, 2.42, 0.1);
   const signs = new THREE.Group();
-  signs.add(signboard('High Fold Farm', 3.7, 0.68, 0, Y(0, gz) + 2.42, gz + 0.17, 0));
+  signs.add(signboard(`${d.from} Farm`, 3.7, 0.68, 0, Y(0, gz) + 2.42, gz + 0.17, 0));
 
   // Straw blown about the yard.
   for (let i = 0; i < 130; i++) {
@@ -151,10 +163,10 @@ export function buildPlaces(f: FieldDef): Places {
   }
 
   // The farm road: open field gates either side, and a warning sign.
-  for (const side of [-1, 1]) {
-    const x = side < 0 ? leftAt(d, d.road.z) : rightAt(d, d.road.z);
-    for (const dz of [-2.6, 2.6]) b.place(x, Y(x, d.road.z + dz), d.road.z + dz).box(0.28, 1.5, 0.28, OAK, 0, 0.7, 0);
-    b.place(x + side * 0.1, Y(x, d.road.z - 2.6), d.road.z - 2.6, side < 0 ? Math.PI : 0);
+  for (const road of d.roads) for (const side of [-1, 1]) {
+    const x = side < 0 ? leftAt(d, road.z) : rightAt(d, road.z);
+    for (const dz of [-2.6, 2.6]) b.place(x, Y(x, road.z + dz), road.z + dz).box(0.28, 1.5, 0.28, OAK, 0, 0.7, 0);
+    b.place(x + side * 0.1, Y(x, road.z - 2.6), road.z - 2.6, side < 0 ? Math.PI : 0);
     for (const y of [0.35, 0.65, 0.95]) b.box(3, 0.09, 0.07, '#d8cba8', 1.6, y, 0);
     b.box(0.09, 0.8, 0.07, '#d8cba8', 3, 0.65, 0).box(3, 0.08, 0.06, '#d8cba8', 1.6, 0.65, 0, 0, 0, 0.21);
   }
@@ -170,19 +182,19 @@ export function buildPlaces(f: FieldDef): Places {
     [-12, -112, 0.2, { w: 8, d: 5, h: 3.8, roof: 2.3, wall: '#e6dcc0', top: SLATE, door: '#5a6b38' }],
     [-1, -114, 0, { w: 7, d: 4.8, h: 2.6, roof: 2.4, wall: STONE, top: THATCH, door: '#a85a2f', thatch: true, beams: true }],
   ];
-  for (const [x, z, t, o] of homes) house(b, g, x, Y(x, z), z, t, o, smoke);
+  for (const [x, z, t, o] of homes) if (!own || vary.next() < 0.8) house(b, g, x * S, Y(x * S, z), z, t * S, paint(o), smoke);
   // The inn's sign.
-  b.place(18.6, Y(18.6, -84), -84).box(0.2, 3.2, 0.2, OAK, 0, 1.6, 0).box(1.3, 0.12, 0.12, OAK, -0.55, 3.05, 0).box(0.95, 0.8, 0.08, '#2f5d4a', -0.65, 2.5, 0).add(new THREE.CircleGeometry(0.24, 10), '#f3eee2', -0.65, 2.52, 0.05);
+  b.place(18.6 * S, Y(18.6 * S, -84), -84).box(0.2, 3.2, 0.2, OAK, 0, 1.6, 0).box(1.3, 0.12, 0.12, OAK, -0.55, 3.05, 0).box(0.95, 0.8, 0.08, '#2f5d4a', -0.65, 2.5, 0).add(new THREE.CircleGeometry(0.24, 10), '#f3eee2', -0.65, 2.52, 0.05);
   // St Wendelin's: a tower and a tall spire you can see from the farm.
-  const cy = Y(15, -118);
-  b.place(15, cy, -120, 0);
-  g.place(15, cy, -120, 0);
+  const cy = Y(15 * S, -118);
+  b.place(15 * S, cy, -120, 0);
+  g.place(15 * S, cy, -120, 0);
   b.box(7, 5.2, 12, STONE, 0, 2.3, -4);
-  for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(5, 0.2, 12.6, 3, 1, 8), SLATE, s * 1.9, 6.35, -4, 0, 0, -s * 0.72, 0.1);
+  for (const s of [-1, 1]) b.add(new THREE.BoxGeometry(5, 0.2, 12.6, 3, 1, 8), snow ?? SLATE, s * 1.9, 6.35, -4, 0, 0, -s * 0.72, 0.1);
   b.add(gable(12, 3.2, 7), STONE, 0, 4.9, -4, 0, Math.PI / 2);
   b.box(4.4, 13, 4.4, '#d3c8ae', 0, 6, 4);
   b.box(4.9, 0.5, 4.9, '#b5ab93', 0, 12.6, 4);
-  b.add(new THREE.ConeGeometry(3, 11.5, 8), '#59636f', 0, 18.4, 4, 0, Math.PI / 8);
+  b.add(new THREE.ConeGeometry(3, 11.5, 8), snow ?? '#59636f', 0, 18.4, 4, 0, Math.PI / 8);
   b.box(0.14, 1.6, 0.14, '#e8c65a', 0, 24.7, 4).box(0.8, 0.14, 0.14, '#e8c65a', 0, 24.8, 4);
   g.box(1, 2.2, 0.1, '#ffffff', 0, 9.6, 6.22);
   g.box(1.3, 2, 0.1, '#ffffff', 0, 4.6, 6.22);
@@ -217,13 +229,15 @@ export function buildPlaces(f: FieldDef): Places {
   const bunting = tops.slice(1).map((q, i) => [tops[i], q]);
 
   // Fingerposts: at the yard gate and past the bridge.
-  for (const [x, z, t] of [[3.2, 80.5, 0.12], [12, -12, -0.2]]) {
+  const over = own ? f.streams?.[0]?.bridges[0] : undefined;
+  const posts = own ? [[3, 80.8, 0.12], ...(over ? [[over.x + 4.4, over.z - 6.5, -0.2]] : [])] : [[3.2, 80.5, 0.12], [12, -12, -0.2]];
+  for (const [x, z, t] of posts) {
     b.place(x, Y(x, z), z, t).box(0.16, 2.3, 0.16, WHITE, 0, 1.1, 0).box(1.9, 0.4, 0.06, WHITE, 0.2, 1.95, 0.1);
-    signs.add(signboard('Thistlewick', 1.8, 0.34, x + 0.2, Y(x, z) + 1.95, z + 0.18, t));
+    signs.add(signboard(d.to, 1.8, 0.34, x + 0.2, Y(x, z) + 1.95, z + 0.18, t));
   }
   // The village's own sign, where the lane opens on to the green.
   b.place(-7.2, Y(-7.2, -67), -67, 0.15).box(0.16, 2.4, 0.16, OAK, -1.3, 1.1, 0).box(0.16, 2.4, 0.16, OAK, 1.3, 1.1, 0).box(3, 0.95, 0.1, OAK, 0, 1.85, 0.05);
-  signs.add(signboard('Thistlewick Green', 2.8, 0.78, -7.2, Y(-7.2, -67) + 1.85, -66.88, 0.15));
+  signs.add(signboard(`${d.to} Green`, 2.8, 0.78, -7.2, Y(-7.2, -67) + 1.85, -66.88, 0.15));
 
   const solid = b.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, flatShading: true }));
   const glass = g.mesh(new THREE.MeshStandardMaterial({ color: '#7fa0b5', roughness: 0.25, emissive: '#ffb648', emissiveIntensity: 0 }));
@@ -234,10 +248,9 @@ export function buildPlaces(f: FieldDef): Places {
 /** Turnips in rows: fat purple-and-white shoulders out of the soil, leaves on top. */
 export function turnips(f: FieldDef): THREE.Group {
   const g = new THREE.Group();
-  const t = f.drive!.tasty[0];
   const rng = new Rng(7);
   const at: { x: number; z: number; s: number; r: number }[] = [];
-  for (let x = t.x - t.r; x <= t.x + t.r; x += 1.1) for (let z = t.z - t.r; z <= t.z + t.r; z += 0.8) if (Math.hypot(x - t.x, z - t.z) < t.r) at.push({ x: x + rng.range(-0.1, 0.1), z: z + rng.range(-0.15, 0.15), s: rng.range(0.8, 1.3), r: rng.range(0, 6) });
+  for (const t of turnipPatches(f.drive!)) for (let x = t.x - t.r; x <= t.x + t.r; x += 1.1) for (let z = t.z - t.r; z <= t.z + t.r; z += 0.8) if (Math.hypot(x - t.x, z - t.z) < t.r) at.push({ x: x + rng.range(-0.1, 0.1), z: z + rng.range(-0.15, 0.15), s: rng.range(0.8, 1.3), r: rng.range(0, 6) });
   const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshStandardMaterial({ color: '#b56a9c', roughness: 0.7, flatShading: true }), at.length);
   const leafGeo = new THREE.ConeGeometry(0.09, 0.5, 4);
   leafGeo.translate(0, 0.25, 0);
@@ -287,4 +300,34 @@ export function tractorRig(): TractorRig {
     wheels.push(wh);
   }
   return { root, wheels, lamps, stack: new THREE.Vector3(0.95, 2.35, 0.2) };
+}
+
+/** The post van: a small red van with POST on the side and somewhere to be. Faces +x. */
+export function vanRig(): TractorRig {
+  const root = new THREE.Group();
+  const b = new Baker();
+  b.place(0, 0, 0);
+  const [red, dark] = ['#c22f2a', '#8f211e'];
+  b.box(2.5, 1.5, 1.5, red, -0.45, 1.3, 0).box(1.1, 0.75, 1.42, red, 1.3, 0.92, 0);
+  b.box(0.1, 0.62, 1.2, '#39505f', 0.86, 1.62, 0, 0, 0, 0.3).box(0.62, 0.5, 1.54, '#39505f', 0.4, 1.62, 0);
+  b.box(3.7, 0.16, 1.56, dark, 0.05, 0.5, 0).box(0.12, 0.2, 1.5, '#d8d2c4', 1.9, 0.62, 0).box(0.12, 0.2, 1.5, '#d8d2c4', -1.76, 0.62, 0);
+  b.box(2, 0.14, 1.3, '#e25546', -0.5, 2.08, 0);
+  root.add(b.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, flatShading: true })));
+  for (const s of [-1, 1]) root.add(signboard('POST', 1.1, 0.42, -0.85, 1.3, s * 0.77, s > 0 ? 0 : Math.PI));
+  const lamps = new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffe08a', emissiveIntensity: 0.9 });
+  for (const s of [-1, 1]) {
+    const l = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), lamps);
+    l.position.set(1.84, 0.95, s * 0.5);
+    root.add(l);
+  }
+  const wheels: THREE.Mesh[] = [];
+  for (const x of [-1.05, 1.15]) for (const s of [-1, 1]) {
+    const k = new Baker();
+    k.place(0, 0, 0).add(new THREE.CylinderGeometry(0.4, 0.4, 0.24, 12), '#2a2827', 0, 0, 0, Math.PI / 2).add(new THREE.CylinderGeometry(0.2, 0.2, 0.27, 8), '#d8d2c4', 0, 0, 0, Math.PI / 2).box(0.1, 0.34, 0.28, '#b9b2a4', 0, 0, 0);
+    const w = k.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }));
+    w.position.set(x, 0.4, s * 0.68);
+    root.add(w);
+    wheels.push(w);
+  }
+  return { root, wheels, lamps, stack: new THREE.Vector3(-1.9, 0.5, 0.4) };
 }

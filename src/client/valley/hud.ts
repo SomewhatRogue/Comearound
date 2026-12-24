@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { FieldDef } from '../../shared/field';
 import type { PublicView } from '../../shared/protocol';
-import { CAST, castOf } from '../../shared/valley';
+import { CAST, MOOD, castOf } from '../../shared/valley';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -42,9 +42,10 @@ export class DriveHud {
   place = '';
 
   constructor() {
-    for (let i = 0; i < 3; i++) {
+    // Below, left and right for sheep; the last one for a fox.
+    for (let i = 0; i < 4; i++) {
       const el = document.createElement('div');
-      el.className = 'stray';
+      el.className = i < 3 ? 'stray' : 'stray fox';
       el.hidden = true;
       $('hud').appendChild(el);
       this.chips.push(el);
@@ -58,7 +59,7 @@ export class DriveHud {
       for (const c of this.chips) c.hidden = true;
       if (pub.phase === 'intro' || pub.phase === 'lobby') this.stage = -1;
       this.place = d ? d.stages[Math.max(0, this.stage)].name : '';
-      if (!d) $('place').hidden = true;
+      if (!d || pub.phase === 'intro' || pub.phase === 'lobby') $('place').hidden = true;
       return;
     }
     // Where most of the flock is.
@@ -81,6 +82,32 @@ export class DriveHud {
     if (now - this.at < 140) return;
     this.at = now;
     this.strays(pub, sheepAt, camera);
+    this.fox(pub, camera);
+  }
+
+  /** A fox after somebody, off the screen: which way to run. */
+  private fox(pub: PublicView, camera: THREE.Camera): void {
+    const el = this.chips[3];
+    const f = pub.foxes?.find((q) => q.mood === 'drag') ?? pub.foxes?.find((q) => q.mood === 'dash') ?? pub.foxes?.find((q) => q.mood === 'stalk');
+    this.v.set(f?.x ?? 0, 0, f?.z ?? 0).applyMatrix4(camera.matrixWorldInverse);
+    const behind = this.v.z > -0.5;
+    this.v.applyMatrix4((camera as THREE.PerspectiveCamera).projectionMatrix);
+    const [x, y] = behind ? [Math.sign((f?.x ?? 0) - camera.position.x) * 0.5, -2] : [this.v.x, this.v.y];
+    el.hidden = !f || (Math.abs(x) < 0.98 && y > -0.98 && y < 0.9);
+    if (el.hidden) return;
+    const [W, H] = [innerWidth, innerHeight];
+    const way = y < -0.98 ? '\u25BC' : y > 0.9 ? '\u25B2' : x < 0 ? '\u25C0' : '\u25B6';
+    const got = f!.mood === 'drag' ? castOf(pub.sheep.find((s) => s.mood === MOOD.carried)?.id ?? -1)?.name : '';
+    const t = `${way} ${f!.mood === 'drag' ? `Fox has ${got || 'a sheep'}!` : 'Fox!'}`;
+    if (el.textContent !== t) el.textContent = t;
+    // Against the edge it's past, whole; clear of a sheep's pointer on the same side.
+    const side = way === '\u25C0' ? 1 : way === '\u25B6' ? 2 : 0;
+    const near = side ? this.chips[side] : null;
+    let top = Math.max(150, Math.min(H - (document.body.classList.contains('touch') ? 190 : 100), (0.5 - Math.max(-1, Math.min(1, y)) * 0.5) * H));
+    if (near && !near.hidden && Math.abs(parseFloat(near.style.top) - top) < 38) top = parseFloat(near.style.top) - 38;
+    el.style.top = `${top}px`;
+    el.style.left = side === 1 ? '8px' : side === 2 ? `${W - 8}px` : `${Math.max(100, Math.min(W - 100, (0.5 + Math.max(-1, Math.min(1, x)) * 0.5) * W))}px`;
+    el.style.translate = `${side === 1 ? 0 : side === 2 ? -100 : -50}% -50%`;
   }
 
   /** Sheep off the screen: a pointer at the edge, by name if we know them. */
@@ -88,7 +115,8 @@ export class DriveHud {
     const [W, H] = [innerWidth, innerHeight];
     const sides: { names: string[]; n: number; x: number; y: number }[] = [0, 1, 2].map(() => ({ names: [], n: 0, x: 0, y: 0 }));
     for (const s of pub.sheep) {
-      if (s.penned || s.lost) continue;
+      // One waiting to be found only calls out once somebody's close.
+      if (s.penned || s.lost || (s.mood === MOOD.waiting && Math.hypot(s.x - camera.position.x, s.z - camera.position.z) > 26)) continue;
       const p = sheepAt(s.id);
       if (!p) continue;
       this.v.copy(p).applyMatrix4(camera.matrixWorldInverse);
@@ -100,7 +128,7 @@ export class DriveHud {
       const side = y < -1.02 ? 0 : x < 0 ? 1 : 2;
       const q = sides[side];
       const who = castOf(s.id);
-      if (who) q.names.push(who.name);
+      if (who) q.names.push(s.mood === MOOD.waiting ? 'baa?' : who.name);
       q.n++;
       q.x += Math.max(-1, Math.min(1, x));
       q.y += Math.max(-1, Math.min(1, y));

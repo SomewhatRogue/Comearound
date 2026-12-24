@@ -5,7 +5,8 @@ import type { CalmStats } from './calm';
 import type { CourseId, FieldDef, Pen } from '../shared/field';
 import type { FieldScore, LeaderRow, Look, Mode, Phase, Posture, PrivateEvent } from '../shared/protocol';
 import type { Rng } from '../shared/rng';
-import type { Tractor } from './tractor';
+import type { Fox } from './fox';
+import type { Vehicle } from './traffic';
 
 export interface BotBrain {
   /** Which side of the flock this bot covers (-1 left, 0 behind, 1 right). */
@@ -18,6 +19,12 @@ export interface BotBrain {
   lastZ: number;
   stuckT: number;
   flipT: number;
+  /** Pushing a group that isn't going anywhere: where it was, for how long, and a while at another angle. */
+  groupX?: number;
+  groupZ?: number;
+  pinnedT?: number;
+  angleT?: number;
+  angle?: number;
   /** Seeing to Button, who got left behind. */
   fetching?: boolean;
   /** Lying by the gate while the last few come in. */
@@ -155,19 +162,29 @@ export interface Room {
   course: CourseId;
   /** Challenge fields: pens whose gates are shut right now (their count is exactly right). */
   closedPens: Pen[];
-  weather: { kind: 'clear' | 'rain' | 'storm'; flashes: number; nextFlash: number; fx: number; fz: number };
+  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow'; flashes: number; nextFlash: number; fx: number; fz: number };
   fieldScores: FieldScore[][];
   leaderboard: LeaderRow[];
   /** Calm herding so far this field, per team (calm.ts). */
   calm: [CalmStats, CalmStats];
   /** Barks and bleats this tick, for the flock to react to. */
   noises: { kind: 'bark' | 'bleat' | 'thunder'; x: number; z: number; by: string | null; power?: number }[];
-  /** The Long Drive's tractor, if this field has one. */
-  tractor: Tractor | null;
+  /** Tractors and vans on a long drive's roads, and the foxes outside its walls. */
+  traffic: Vehicle[];
+  foxes: Fox[];
+  /** The generated roads: which run of them this is (route.ts). */
+  seed: number;
+  /** The Drove: the sheep who set off on the next leg. Null: a fresh flock. */
+  carry: number[] | null;
   rng: Rng;
   emit(dogId: string, ev: PrivateEvent): void;
 }
 
 export function activeDogs(room: Room): Dog[] {
   return [...room.dogs.values()].filter((d) => !d.spectator);
+}
+
+/** A line on everyone's screen. */
+export function sayAll(room: Room, text: string): void {
+  for (const d of room.dogs.values()) if (!d.bot) room.emit(d.id, { kind: 'toast', text });
 }

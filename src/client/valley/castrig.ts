@@ -17,6 +17,8 @@ const SAY: Record<number, [string, string]> = {
   [MOOD.eating]: ['nom nom', 'nom'],
   [MOOD.sneaking]: ['la la la', 'sly'],
   [MOOD.following]: ['\u2665', 'love'],
+  [MOOD.waiting]: ['baa?', 'lost'],
+  [MOOD.carried]: ['HELP', 'eek'],
 };
 
 export function castRig(id: number): CastRig | null {

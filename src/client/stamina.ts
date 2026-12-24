@@ -42,7 +42,7 @@ export class Fitness {
 /** Round the button: r is in the ring's own 100-wide box. */
 const R = [41, 48];
 const LEN = R.map((r) => 2 * Math.PI * r);
-export const RING = `<svg class="puff" viewBox="0 0 100 100" aria-hidden="true">${R.map((r, i) => `<circle class="track t${i}" cx="50" cy="50" r="${r}"/><circle class="fill f${i}" cx="50" cy="50" r="${r}"/>`).join('')}</svg>`;
+export const RING = `<svg class="puff" width="100" height="100" viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-90 50 50)">${R.map((r, i) => `<circle class="track t${i}" cx="50" cy="50" r="${r}"/><circle class="fill f${i}" cx="50" cy="50" r="${r}"/>`).join('')}</g></svg>`;
 
 const $ = (id: string) => document.getElementById(id)!;
 export function drawStamina(me: PrivateView): void {
@@ -65,6 +65,8 @@ export function drawStamina(me: PrivateView): void {
     for (const [c, share] of [[`.f${i}`, part[i]], [`.t${i}`, track[i]]] as const) {
       const s = run.querySelector<SVGElement>(c)!.style;
       s.strokeDasharray = `${share * LEN[i]} 999`;
+      // The extra sits over the top, the same either side, so the button never looks lopsided.
+      if (i) s.transform = `rotate(${-share * 180}deg)`;
       // A round-ended line of no length still draws a dot.
       s.opacity = share > 0.005 ? '1' : '0';
     }

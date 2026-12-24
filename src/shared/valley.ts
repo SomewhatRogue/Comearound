@@ -9,7 +9,20 @@
  */
 import type { Circle, FieldDef } from './field';
 
+/** What sort of country: colours, trees, what grows (client/valley/lands.ts). */
+export type Land = 'green' | 'harvest' | 'moor' | 'snow';
+/** A road straight across. A tractor stops for anyone on it. A van doesn't. */
+export interface RoadDef { z: number; w: number; kind: 'tractor' | 'van' }
+
 export interface DriveDef {
+  land: Land;
+  /** Picks the farm's and village's own look (0: the Long Drive's). */
+  look: number;
+  /** The farm you leave and the village you're bound for. */
+  from: string;
+  to: string;
+  /** The Drove: what this leg adds, for the card before it. */
+  fresh?: string;
   /** The west and east edges: [z, x], z falling (south to north). */
   left: [number, number][];
   right: [number, number][];
@@ -19,8 +32,14 @@ export interface DriveDef {
   profile: [number, number][];
   /** Good eating. Greedy sheep head for it. */
   tasty: Circle[];
-  /** A farm road straight across, with a tractor on it. */
-  road: { z: number; w: number };
+  /** How long foxes stay away and vans wait: 1 as usual, less for sooner. */
+  mercy?: number;
+  roads: RoadDef[];
+  /** Stretches with hedges rather than walls, and stretches through trees: [from z, down to z]. */
+  hedged: [number, number][];
+  woods: [number, number][];
+  /** Where foxes lie up, outside the walls. */
+  foxes: { x: number; z: number }[];
   /** The goat's patch: it leaves the flock alone until they come through. */
   goat: Circle;
   /** Places along the way, named on screen as the flock reaches them. */
@@ -38,10 +57,32 @@ export const CAST: CastSheep[] = [
   { id: 4, name: 'Trouble', habit: 'loner', line: 'Has seen the plan. Has a different plan.' },
   { id: 5, name: 'Button', habit: 'lamb', line: 'Thinks you are her mum.' },
 ];
-export const castOf = (id: number): CastSheep | undefined => CAST[id - 1];
+/** Strays you find on the generated roads (route.ts). Each has one of the habits above, and looks it. */
+export const STRAY_ID = 20;
+export const STRAYS: Omit<CastSheep, 'id'>[] = [
+  { name: 'Marigold', habit: 'greedy', line: 'Followed a smell. Still following it.' },
+  { name: 'Gerald', habit: 'loner', line: 'Not lost. Exploring.' },
+  { name: 'Flinch', habit: 'bolter', line: 'Heard a noise on Monday.' },
+  { name: 'Biscuit', habit: 'greedy', line: 'Will travel for food.' },
+  { name: 'Mabel', habit: 'loner', line: 'Left the last flock over a disagreement.' },
+  { name: 'Dash', habit: 'bolter', line: 'Fast. Not always in the right direction.' },
+  { name: 'Turnip', habit: 'greedy', line: 'Named after the incident.' },
+  { name: 'Wanda', habit: 'loner', line: 'Wanders. It is right there in the name.' },
+  { name: 'Twitch', habit: 'bolter', line: 'Has met a butterfly. Did not care for it.' },
+  { name: 'Dumpling', habit: 'greedy', line: 'Round. Proud of it.' },
+  { name: 'Norman', habit: 'loner', line: 'Prefers his own company, and says so.' },
+  { name: 'Whisper', habit: 'bolter', line: 'Startled by her own bleat.' },
+  { name: 'Clementine', habit: 'greedy', line: 'Ate the signpost. That is why she is lost.' },
+  { name: 'Moss', habit: 'loner', line: 'Been stood here a while.' },
+  { name: 'Pepper', habit: 'bolter', line: 'Gone before you finish saying her name.' },
+  { name: 'Suet', habit: 'greedy', line: 'Thinks every field is lunch.' },
+  { name: 'Hector', habit: 'loner', line: 'Taking the scenic route since spring.' },
+  { name: 'Fidget', habit: 'bolter', line: 'Cannot be doing with standing still.' },
+];
+export const castOf = (id: number): CastSheep | undefined => CAST[id - 1] ?? (STRAYS[id - STRAY_ID] ? { id, ...STRAYS[id - STRAY_ID] } : undefined);
 
 /** What a named sheep is up to, for the bubble over its head (SheepPub.mood). */
-export const MOOD = { none: 0, racing: 1, bolting: 2, eating: 3, sneaking: 4, following: 5 } as const;
+export const MOOD = { none: 0, racing: 1, bolting: 2, eating: 3, sneaking: 4, following: 5, waiting: 6, carried: 7, bumped: 8 } as const;
 
 /** An edge's x at this z. */
 function along(line: [number, number][], z: number): number {
@@ -116,7 +157,10 @@ export const VALLEY: FieldDef = {
     way: [[0, 96], [0, 83], [-1, 74], [-4.5, 62], [-5, 50], [-7, 40], [-5, 31], [2, 18], [7.5, 2], [8, -13], [3, -24], [4, -34], [4, -46], [3, -56], [0, -65], [0, -78]],
     profile: [[108, 8.4], [86, 8], [74, 6.8], [60, 4.9], [44, 2.9], [30, 1.1], [16, 0.35], [4, 0], [-16, 0], [-28, 0.8], [-42, 2.6], [-56, 3.6], [-70, 4.3], [-84, 4.5], [-108, 4.6]],
     tasty: [{ x: 8, z: 50, r: 4.2 }, { x: -18, z: 18, r: 2.4 }, { x: 11, z: -76, r: 2 }],
-    road: { z: -50, w: 4 },
+    land: 'green', look: 0, from: 'High Fold', to: 'Thistlewick', foxes: [],
+    roads: [{ z: -50, w: 4, kind: 'tractor' }],
+    hedged: [[25, -21]],
+    woods: [[-20, -66]],
     goat: { x: -12, z: 8, r: 15 },
     stages: [
       { z: 200, name: 'High Fold Farm', tip: 'Get behind the flock and walk them out of the yard' },

@@ -3,11 +3,12 @@
  * Drive (with friends), Trials (pick a course) and Versus. The host starts. The dog creator is its
  * own thing (creator.ts).
  */
-import { COURSES, VERSUS_POOL, type CourseId } from '../shared/field';
+import { COURSES, DRIVES, VERSUS_POOL, type CourseId } from '../shared/field';
 import { botSeats, type Mode, type PrivateView, type PublicView } from '../shared/protocol';
 import { fieldMap } from './home';
 import { goLabel, packRow, whosGoing } from './pack';
 import { castList } from './valley/hud';
+import { routeCards } from './valley/routes';
 
 /** `play` is Trials (its old name, kept in links and tests). */
 export type Sheet = 'dog' | 'friends' | 'drive' | 'play' | 'versus';
@@ -22,7 +23,7 @@ export function friendsSheet(pub: PublicView, me: PrivateView, rooms: string | n
   return `${head('Your pack')}${packRow(pub, me.you, { invite: false })}${own}`;
 }
 
-export interface PlayState { course: CourseId; bots: boolean; showBots: boolean; bests: Record<CourseId, number> }
+export interface PlayState { course: CourseId; /** Which of the drives. */ route: CourseId; bots: boolean; showBots: boolean; bests: Record<CourseId, number> }
 
 /**
  * The host's choice of bot dogs, said plainly: on (and how many will join, for who's here now) or
@@ -38,9 +39,9 @@ export function botsPick(pub: PublicView, mode: Mode, on: boolean): string {
 
 const how = `<button class="link how" data-act="help">New to this? How to herd</button>`;
 
-/** The Long Drive: who you're driving, and who's going. */
+/** The drives: which road, who's going, and who you're driving. */
 export function driveSheet(pub: PublicView, me: PrivateView, s: PlayState): string {
-  return `${head('The Long Drive')}<p>Fourteen sheep, one valley, home before dark. Five of them have opinions.</p>${castList()}${whosGoing(pub, me, 'trials', s)}${foot(pub, me, 'go', '', 'Set off')}`;
+  return `${head('Pick a road')}${whosGoing(pub, me, 'trials', s)}${routeCards(s.route, s.bests, pub.hostId === me.you)}<h3 class="flock-head">Your flock, five of whom have opinions</h3>${castList()}${foot(pub, me, 'go', '', `Set off: ${esc(COURSES[s.route].name)}`)}`;
 }
 
 /** The host's big button; for everyone else, who they're waiting on. */
@@ -52,7 +53,7 @@ function foot(pub: PublicView, me: PrivateView, act: string, v: string, what: st
 
 export function trialsSheet(pub: PublicView, me: PrivateView, s: PlayState): string {
   const host = pub.hostId === me.you;
-  const courses = (Object.keys(COURSES) as CourseId[]).filter((id) => id !== 'drive').map((id) => {
+  const courses = (Object.keys(COURSES) as CourseId[]).filter((id) => !DRIVES.includes(id)).map((id) => {
     const c = COURSES[id];
     const best = s.bests[id] ? `<em>Best ${s.bests[id]}</em>` : '';
     return `<button class="course ${id === s.course ? 'on' : ''}" data-act="course" data-v="${id}" ${host ? '' : 'disabled'}><span class="maps">${c.fields.slice(0, 4).map(fieldMap).join('')}</span><b>${c.name}${best}</b><span>${c.blurb}</span></button>`;

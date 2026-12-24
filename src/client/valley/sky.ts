@@ -56,6 +56,9 @@ export class Daylight {
   readonly sunColor = new THREE.Color();
   readonly glow = new THREE.Color();
   night = 0;
+  /** The land's own air (lands.ts), and how dull the weather is (0 fine to 1 pouring). */
+  air = { c: new THREE.Color('#ffffff'), k: 0 };
+  gloom = 0;
   private u = { uZenith: { value: new THREE.Color() }, uHorizon: { value: this.horizon }, uGlow: { value: this.glow }, uSunDir: { value: this.sunDir }, uTime: { value: 0 }, uNight: { value: 0 } };
 
   constructor() {
@@ -76,13 +79,18 @@ export class Daylight {
     mixC(this.horizon, a.horizon, b.horizon);
     mixC(this.glow, a.glow, b.glow);
     mixC(this.sunColor, a.sun, b.sun);
+    const lit = 1 - 0.55 * num('night');
+    for (const [c, k2] of [[this.u.uZenith.value, 0.6], [this.horizon, 1], [this.glow, 0.5]] as const) {
+      c.lerp(A.copy(this.air.c).multiplyScalar(lit), this.air.k * k2);
+      c.lerp(A.set('#7f8c99').multiplyScalar(lit), this.gloom * 0.8);
+    }
     this.night = num('night');
     this.u.uNight.value = this.night;
     this.u.uTime.value = time;
     const [el, az] = [(num('elev') * Math.PI) / 180, (num('az') * Math.PI) / 180];
     this.sunDir.set(-Math.cos(az) * Math.cos(el), Math.sin(el), -Math.sin(az) * Math.cos(el));
     stage.sun.color.copy(this.sunColor);
-    stage.sun.intensity = num('sunI');
+    stage.sun.intensity = num('sunI') * (1 - 0.68 * this.gloom);
     // Snap the light to whole steps so shadow edges don't crawl as you run.
     const sx = Math.round(focus.x / 0.5) * 0.5;
     const sz = Math.round(focus.z / 0.5) * 0.5;
@@ -90,17 +98,18 @@ export class Daylight {
     stage.sun.position.copy(stage.sun.target.position).addScaledVector(this.sunDir, 60);
     mixC(stage.hemi.color, a.sky, b.sky);
     mixC(stage.hemi.groundColor, a.bounce, b.bounce);
-    stage.hemi.intensity = num('hemiI');
+    stage.hemi.intensity = num('hemiI') * (1 - 0.18 * this.gloom);
     (stage.scene.background as THREE.Color).copy(this.horizon);
     const fog = stage.scene.fog as THREE.Fog;
     fog.color.copy(this.horizon);
     fog.near = num('near');
-    fog.far = num('far');
+    fog.far = num('far') * (1 - 0.5 * this.gloom);
+    fog.near *= 1 - 0.6 * this.gloom;
   }
 }
 
 /** Three lines of far fells, each paler than the last. */
-export function farHills(): { group: THREE.Group; tint: (d: Daylight) => void } {
+export function farHills(tone = '#5c7a63'): { group: THREE.Group; tint: (d: Daylight) => void } {
   const group = new THREE.Group();
   const rows: { m: THREE.MeshBasicMaterial; k: number }[] = [];
   [[300, 34, 0.42, 3], [380, 62, 0.62, 11], [470, 96, 0.8, 23]].forEach(([r, h, k, seed], row) => {
@@ -124,7 +133,7 @@ export function farHills(): { group: THREE.Group; tint: (d: Daylight) => void } 
     group.add(mesh);
     rows.push({ m, k });
   });
-  const base = new THREE.Color('#5c7a63');
+  const base = new THREE.Color(tone);
   const dusk = new THREE.Color('#3b3d63');
   return { group, tint: (d) => rows.forEach(({ m, k }) => m.color.copy(base).lerp(dusk, d.night).lerp(d.horizon, k)) };
 }

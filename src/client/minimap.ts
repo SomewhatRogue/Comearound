@@ -5,8 +5,11 @@
  */
 import { gateOf, penWalls, type FieldDef } from '../shared/field';
 import type { PublicView } from '../shared/protocol';
-import { edgeSegs } from '../shared/valley';
+import { MOOD, edgeSegs, type Land } from '../shared/valley';
 import { TEAM_COLORS } from './scene';
+
+/** Hillside, and the way through. */
+const TONES: Record<Land, [string, string]> = { green: ['#6f9450', '#b4cf83'], harvest: ['#b08a42', '#e3c878'], moor: ['#6f5a70', '#a98fa8'], snow: ['#a9bccb', '#e6edf3'] };
 
 export class Minimap {
   private ctx: CanvasRenderingContext2D;
@@ -42,10 +45,11 @@ export class Minimap {
     c.fillRect(0, 0, W, H);
     if (f.drive) {
       // The way through, lighter than the hillsides.
-      c.fillStyle = '#6f9450';
+      const [hill, way] = TONES[f.drive.land];
+      c.fillStyle = hill;
       c.fillRect(0, 0, W, H);
       const n = f.drive.left.length;
-      c.fillStyle = '#b4cf83';
+      c.fillStyle = way;
       c.beginPath();
       f.drive.left.forEach(([z, x], i) => (i ? c.lineTo(X(x), Z(z)) : c.moveTo(X(x), Z(z))));
       for (const [z, x] of [...f.drive.right].reverse()) c.lineTo(X(x), Z(z));
@@ -53,12 +57,10 @@ export class Minimap {
       c.strokeStyle = '#8d8570';
       c.lineWidth = 1;
       edgeSegs(f.drive).slice(0, n * 2).forEach((q) => { c.beginPath(); c.moveTo(X(q.ax), Z(q.az)); c.lineTo(X(q.bx), Z(q.bz)); c.stroke(); });
-      c.fillStyle = '#b9b2a2';
-      c.fillRect(0, Z(f.drive.road.z) - 1, W, 2.4);
-      if (pub.tractor) {
-        c.fillStyle = '#c8372d';
-        c.fillRect(X(pub.tractor.x) - 2, Z(f.drive.road.z) - 1.8, 4, 4);
-      }
+      c.fillStyle = f.drive.land === 'snow' ? '#7d7f86' : '#b9b2a2';
+      for (const r of f.drive.roads) c.fillRect(0, Z(r.z) - 1, W, 2.4);
+      c.fillStyle = '#c8372d';
+      for (const t of pub.traffic ?? []) c.fillRect(X(t.x) - 2, Z(t.z) - 1.8, t.kind === 'van' ? 6 : 4, 4);
     }
     // Water and mud.
     c.lineCap = 'round';
@@ -128,6 +130,17 @@ export class Minimap {
     // Sheep, goats, dogs.
     for (const s of pub.sheep) {
       if (s.lost) continue;
+      // Somebody waiting to be found.
+      if (s.mood === MOOD.waiting) {
+        c.fillStyle = '#f2c84b';
+        c.strokeStyle = '#5a4030';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(X(s.x), Z(s.z), 3, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        continue;
+      }
       c.fillStyle = f.sort ? (s.team ? '#2b2624' : '#ffffff') : s.team !== null && pub.mode === 'versus' ? TEAM_COLORS[s.team] : '#ffffff';
       c.beginPath();
       c.arc(X(s.x), Z(s.z), 2, 0, Math.PI * 2);
@@ -137,6 +150,15 @@ export class Minimap {
     for (const g of pub.goats) {
       c.beginPath();
       c.arc(X(g.x), Z(g.z), 2.6, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = '#e2571f';
+    for (const q of pub.foxes ?? []) {
+      if (q.mood === 'hide') continue;
+      c.beginPath();
+      c.moveTo(X(q.x), Z(q.z) - 3.6);
+      c.lineTo(X(q.x) + 3.4, Z(q.z) + 2.6);
+      c.lineTo(X(q.x) - 3.4, Z(q.z) + 2.6);
       c.fill();
     }
     for (const d of pub.dogs) {

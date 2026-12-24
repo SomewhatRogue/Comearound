@@ -103,12 +103,17 @@ export interface FieldScore {
   lostPenalty: number;
   /** Fields with mud or water: points for keeping the dogs clean. */
   cleanBonus: number;
+  /** Strays found and brought home. */
+  strays?: number;
   score: number;
   /** The Long Drive's roll call: each named sheep, her place in the order home (0: didn't make it), and how often her habit showed. */
   roll?: { id: number; order: number; count: number }[];
 }
 
 export interface LeaderRow { names: string[]; score: number; mode: Mode; course: CourseId; when: number }
+
+export interface VehiclePub { kind: 'tractor' | 'van'; z: number; x: number; dir: 1 | -1; stopped: boolean; honks: number }
+export interface FoxPub { id: number; x: number; z: number; rot: number; mood: 'hide' | 'stalk' | 'dash' | 'drag' | 'run' }
 
 export interface PublicView {
   phase: Phase;
@@ -130,9 +135,10 @@ export interface PublicView {
   /** The direction the wind blows toward (unit x, z) and its strength 0..1. */
   wind: { x: number; z: number; s: number };
   /** Weather, and a counter that ticks up on every lightning strike (with where it struck). */
-  weather: { kind: 'clear' | 'rain' | 'storm'; flashes: number; fx: number; fz: number };
-  /** The Long Drive's tractor: where on its road, which way it's going, waiting for sheep, and honks so far. */
-  tractor?: { x: number; dir: 1 | -1; stopped: boolean; honks: number };
+  weather: { kind: 'clear' | 'rain' | 'storm' | 'snow'; flashes: number; fx: number; fz: number };
+  /** What's on a long drive's roads: where, which way it's going, waiting for sheep, and honks so far. */
+  traffic?: VehiclePub[];
+  foxes?: FoxPub[];
   /** Scores per field so far this run; filled in as each field ends. */
   fieldScores: FieldScore[][];
   /** Best runs in this room (and, for solo, this browser keeps its own). */

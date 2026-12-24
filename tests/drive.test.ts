@@ -103,7 +103,7 @@ describe('The Long Drive', () => {
       // Kyle never leaves the farm here, so Button may choose to stay with him.
       expect(out().filter((s) => s.id !== 5)).toHaveLength(0);
     }
-  });
+  }, 30_000);
 
   it('Pudding stops for turnips, but not for ever', () => {
     const { by, put, run } = drive();
@@ -118,15 +118,15 @@ describe('The Long Drive', () => {
 
   it('the tractor stops and honks for sheep in the road, and never drives through them', () => {
     const { room, put, run } = drive();
-    put(4, d.road.z - 0.5);
-    Object.assign(room.tractor!, { x: -8, dir: 1, rest: 0 });
+    put(4, d.roads[0].z - 0.5);
+    Object.assign(room.traffic[0], { x: -8, dir: 1, rest: 0 });
     let nearest = 99;
     run(4, () => {
-      room.sheep.forEach((s, i) => i < 3 && Object.assign(s, { x: 4, z: d.road.z }));
-      nearest = Math.min(nearest, 4 - room.tractor!.x);
+      room.sheep.forEach((s, i) => i < 3 && Object.assign(s, { x: 4, z: d.roads[0].z }));
+      nearest = Math.min(nearest, 4 - room.traffic[0].x);
     });
-    expect(room.tractor!.stopped).toBe(true);
-    expect(room.tractor!.honks).toBeGreaterThan(0);
+    expect(room.traffic[0].stopped).toBe(true);
+    expect(room.traffic[0].honks).toBeGreaterThan(0);
     expect(nearest).toBeGreaterThan(TRACTOR.sees * 0.5);
   });
 
@@ -139,7 +139,7 @@ describe('The Long Drive', () => {
     const v = publicView(room);
     const back = decodeView(JSON.parse(JSON.stringify(encodeView(v))));
     expect(back.sheep.map((s) => s.mood ?? 0)).toEqual(v.sheep.map((s) => s.mood ?? 0));
-    expect(back.tractor!.x).toBeCloseTo(v.tractor!.x, 1);
+    expect(back.traffic![0].x).toBeCloseTo(v.traffic![0].x, 1);
     run(1);
     const end = decodeView(JSON.parse(JSON.stringify(encodeView(publicView(room)))));
     const roll = end.fieldScores[0][0].roll!;

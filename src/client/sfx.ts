@@ -309,6 +309,23 @@ export const sfx = {
   putt(volume = 1) {
     voice({ f0: 78, f1: 52, dur: 0.09, type: 'square', gain: 0.06 * volume, lp: 320 });
   },
+  /** The post van: a busier, higher engine than the tractor's. */
+  vroom(volume = 1, pitch = 1) {
+    voice({ f0: 118 * pitch, f1: 104 * pitch, dur: 0.11, type: 'sawtooth', gain: 0.045 * volume, lp: 620 });
+  },
+  /** The van's horn: meep meep. */
+  meep(volume = 1) {
+    for (const at of [0, 0.15]) voice({ f0: 740, dur: 0.1, type: 'square', gain: 0.05 * volume, lp: 2200, at });
+  },
+  /** A fox making its move: a short dry yap. */
+  yap(volume = 1) {
+    voice({ f0: 760, f1: 430, dur: 0.12, type: 'sawtooth', gain: 0.07 * volume, lp: 1900 });
+    noise({ dur: 0.09, f0: 1500, f1: 700, gain: 0.06 * volume, q: 2 });
+  },
+  /** Seen off: a whine, going away. */
+  whine(volume = 1) {
+    voice({ f0: 980, f1: 520, dur: 0.4, type: 'triangle', gain: 0.06 * volume, vib: 18, vibRate: 9 });
+  },
   thud() {
     voice({ f0: 120, f1: 70, dur: 0.22, gain: 0.16 });
   },

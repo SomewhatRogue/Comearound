@@ -184,7 +184,7 @@ export function plant(spots: TreeSpot[]): THREE.Group {
 }
 
 /** Dry-stone walling along lines: courses of rough stones and a row of cope stones on edge. */
-export function dryStone(lines: { ax: number; az: number; bx: number; bz: number }[], y: (x: number, z: number) => number, step: number): THREE.Group {
+export function dryStone(lines: { ax: number; az: number; bx: number; bz: number }[], y: (x: number, z: number) => number, step: number, cope = '#7d8f55'): THREE.Group {
   const rng = new Rng(4711);
   const geo = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
   // Knock the corners about a bit.
@@ -198,7 +198,9 @@ export function dryStone(lines: { ax: number; az: number; bx: number; bz: number
   const at: THREE.Matrix4[] = [];
   const tint: THREE.Color[] = [];
   const tones = ['#a8a294', '#948e80', '#bcb4a0', '#8a8878', '#9d9a84'].map((c) => new THREE.Color(c));
-  const moss = new THREE.Color('#7d8f55');
+  const moss = new THREE.Color(cope);
+  // Snow lies thicker than moss.
+  const lies = moss.getHSL({ h: 0, s: 0, l: 0 }).l > 0.75 ? 0.95 : 0.45;
   for (const l of lines) {
     const len = Math.hypot(l.bx - l.ax, l.bz - l.az);
     const dir = Math.atan2(-(l.bz - l.az), l.bx - l.ax);
@@ -214,7 +216,7 @@ export function dryStone(lines: { ax: number; az: number; bx: number; bz: number
         new THREE.Quaternion().setFromEuler(new THREE.Euler(rng.range(-0.08, 0.08), dir + rng.range(-0.1, 0.1), rng.range(-0.07, 0.07))),
         new THREE.Vector3(step * (cope ? 0.62 : rng.range(0.92, 1.18)), h * rng.range(0.9, 1.15), (0.56 - c * 0.07) * rng.range(0.9, 1.1)),
       ));
-      tint.push(rng.pick(tones).clone().multiplyScalar(rng.range(0.85, 1.12)).lerp(moss, (c >= 2 ? 0.45 : 0.15) * rng.next()));
+      tint.push(rng.pick(tones).clone().multiplyScalar(rng.range(0.85, 1.12)).lerp(moss, (c >= 2 ? lies : 0.15) * (lies > 0.5 && c === 3 ? 0.75 + 0.25 * rng.next() : rng.next())));
     }
   }
   const bands = new Map<number, number[]>();

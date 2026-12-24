@@ -2,7 +2,7 @@
  * Client entry: joins the room in the URL (or makes one), predicts your own dog's movement,
  * draws the field, and exposes text state for tests (window.__GAME_STATE__, render_game_to_text).
  */
-import { fieldById, inMud, inWater, nearLowFence } from '../shared/field';
+import { fieldById, inMud, inWater, nearLowFence, type FieldDef } from '../shared/field';
 import { BREEDS, COLLARS, DEFAULT_COAT, barkPitch, coatsFor } from '../shared/looks';
 import type { DogPub, Look, PublicView } from '../shared/protocol';
 import { DOG, HAZARD } from '../shared/tuning';
@@ -36,6 +36,7 @@ import { takePortrait } from './portraits';
 import { DriveHud } from './valley/hud';
 import { groundAt } from './valley/ground';
 import { MOOD, VALLEY, trackAt } from '../shared/valley';
+import { legId, parseLeg } from '../shared/route';
 import { INTRO_SEC } from '../server/round';
 import '@fontsource/fredoka/400.css';
 import '@fontsource/fredoka/600.css';
@@ -314,7 +315,7 @@ function leaveHome(): void {
 let introAt = 0;
 let introPhase = '';
 /** The Long Drive: its camera, light, grass and pointers. */
-function driveFrame(pub: PublicView, focus: { x: number; z: number }, now: number, dt: number): void {
+function driveFrame(pub: PublicView, field: FieldDef, focus: { x: number; z: number }, now: number, dt: number): void {
   const v = fieldView.valley!;
   if (pub.phase === 'intro' && introPhase !== 'intro') introAt = now;
   if (introPhase !== pub.phase && pub.phase === 'intro') driveCam.reset();
@@ -324,14 +325,27 @@ function driveFrame(pub: PublicView, focus: { x: number; z: number }, now: numbe
   const near = pub.sheep.filter((s) => !s.penned && !s.lost && Math.hypot(s.x - focus.x, s.z - focus.z) < 24);
   const behind = near.filter((s) => s.z > focus.z + 2).length;
   const back = pub.phase !== 'playing' ? 0 : input.dz > 0.35 ? 1 : near.length && behind > near.length * 0.5 ? 0.6 : 0;
-  if (!noLoop) driveCam.update(stage, focus.x, groundAt(VALLEY, focus.x, focus.z), focus.z, back, fly, dt);
-  const day = pub.phase === 'intro' ? 0.06 : 0.06 + 0.92 * (1 - (pub.phase === 'playing' ? pub.timeLeft : lastLeft) / VALLEY.timeLimit);
+  if (!noLoop) driveCam.update(stage, focus.x, groundAt(field, focus.x, focus.z), focus.z, back, fly, dt);
   if (pub.phase === 'playing') lastLeft = pub.timeLeft;
+  const gone = pub.phase === 'intro' ? 0 : 1 - Math.min(1, lastLeft / field.timeLimit);
+  // A road runs from morning to dusk. In The Drove the day carries on from leg to leg: three to a day.
+  const leg = parseLeg(field.id);
+  const day = leg?.kind === 'drove' ? 0.06 + (0.92 * ((leg.n % 3) + gone)) / 3 : 0.06 + 0.92 * gone;
+  // Everyone's resting: get the next road ready behind the card.
+  if (leg?.kind === 'drove' && pub.phase === 'fieldEnd') {
+    if (!restAt) restAt = now;
+    else if (now - restAt > 1500 && readied !== leg.n + 1) {
+      readied = leg.n + 1;
+      fieldView.prepare(fieldById(legId('drove', leg.seed, leg.n + 1)));
+    }
+  } else [restAt, readied] = [0, -1];
   v.update(stage, pub, predicted, focus, w.__day as number ?? day, now / 1000, dt, entities.feet());
   entities.tidyTags();
   v.ripples(dt, pub.dogs.map((d) => [d.id, entities.pos.get(d.id) ?? d] as [string, { x: number; z: number }]), focus);
 }
 let lastLeft = VALLEY.timeLimit;
+let restAt = 0;
+let readied = -1;
 
 function frame(now: number) {
   if (now - last < minFrameMs) return void requestAnimationFrame(frame);
@@ -393,12 +407,12 @@ function frame(now: number) {
     const close = pub.phase === 'lobby' && idleFor > 1.2;
     if (!noLoop && !drive) followCamera(stage, focus.x, focus.z, dt, close, !!touring);
     frameFree(null, dt);
-    weather.update(pub, focus, dt);
-    if (drive) driveFrame(pub, focus, now, dt);
+    weather.update(pub, focus, dt, drive ? groundAt(field, focus.x, focus.z) : 0);
+    if (drive) driveFrame(pub, field, focus, now, dt);
     driveHud.update(pub, drive ? field : null, (id) => entities.sheepPos.get(id), stage.camera, now);
     hud.place = driveHud.place;
     fieldView.ripples(dt, pub.dogs.map((d) => [d.id, entities.pos.get(d.id) ?? d] as [string, { x: number; z: number }]), weather.wet, focus);
-    music.setRain(pub.phase !== 'lobby' && pub.weather.kind !== 'clear');
+    music.setRain(pub.phase !== 'lobby' && (pub.weather.kind === 'rain' || pub.weather.kind === 'storm'));
     minimap.draw(pub, field, me.id, now);
     hud.update(pub, net.me);
     input.setBarkReady(net.me.barkReady);

@@ -2,6 +2,7 @@
  * The levels. Gentle trials teach the moves; Tricky trials add hazards: streams you can only cross
  * at a bridge, mud, brambles, a broken fence where sheep get out, wind, and more goats.
  */
+import { ROUTE_NAMES, legField } from './route';
 import { VALLEY } from './valley';
 import { course } from './agility';
 import type { FieldDef } from './field';
@@ -384,9 +385,14 @@ const MUDDY_MIDDLE: FieldDef = {
 export const VERSUS_POOL: FieldDef[] = [VERSUS, RIVERSIDE, ORCHARD_RUMBLE, STONE_CIRCLE, MUDDY_MIDDLE];
 export const VERSUS_FIELDS: FieldDef[] = [VERSUS, RIVERSIDE, ORCHARD_RUMBLE];
 
-export type CourseId = 'drive' | 'gentle' | 'tricky' | 'wild' | 'challenge' | 'highland';
+export type CourseId = 'drive' | 'harvest' | 'moor' | 'snow' | 'drove' | 'gentle' | 'tricky' | 'wild' | 'challenge' | 'highland';
 export const COURSES: Record<CourseId, { name: string; blurb: string; fields: FieldDef[] }> = {
   drive: { name: 'The Long Drive', blurb: 'One flock, one valley: from the hill farm to the village green before dark', fields: [VALLEY] },
+  // Made fresh from a seed each time (route.ts), so there are no fields to list.
+  harvest: { name: ROUTE_NAMES.harvest, blurb: 'Gold fields, two tractors, and turnips as far as Pudding can see', fields: [] },
+  moor: { name: ROUTE_NAMES.moor, blurb: 'Heather, bogs, a river, a wind, and a fox', fields: [] },
+  snow: { name: ROUTE_NAMES.snow, blurb: 'Deep snow, a hungry fox, and a post van that does not stop', fields: [] },
+  drove: { name: ROUTE_NAMES.drove, blurb: 'The road never ends, and every mile adds something. How far can you get?', fields: [] },
   gentle: { name: 'Gentle', blurb: 'Meadow, Orchard, Duck Pond, Windy Hillside', fields: TRIALS },
   tricky: { name: 'Tricky', blurb: 'Streams, brambles, a mill race, a broken fence and three goats', fields: TRICKY },
   wild: { name: 'Wild', blurb: 'Big fields, black and white sheep to sort, rain and a thunderstorm', fields: WILD },
@@ -420,6 +426,10 @@ export const PRACTICE: FieldDef = {
   starts: [{ x: -22, z: 3, team: 0 }],
 };
 
+/** The long drives, in the order the menu shows them. */
+export const DRIVES: CourseId[] = ['drive', 'harvest', 'moor', 'snow', 'drove'];
+
 export function fieldById(id: string): FieldDef {
+  if (id.startsWith('leg:')) return legField(id) ?? VALLEY;
   return [PRACTICE, VALLEY, ...TRIALS, ...TRICKY, ...WILD, ...CHALLENGE, ...HIGHLAND, ...VERSUS_POOL].find((f) => f.id === id) ?? TRIALS[0];
 }

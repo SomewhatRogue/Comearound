@@ -2,6 +2,33 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: Four more roads, and The Drove, which never ends (Claude Opus 5.6)
+
+Kyle: more long drive types, eventually infinite or more random, with obstacles added over time.
+
+**Roads are built, not drawn.** `src/shared/route.ts` makes a whole valley (a "leg") from an id like
+`leg:drove:4821:3`. Same size and same rules as the Long Drive's valley, so everything that plays or
+draws that valley plays and draws these, and only the id goes over the wire. 680 of them were checked
+for pinch points, blocked tracks and things in walls. The Long Drive itself is unchanged.
+
+**Four lands** (`client/valley/lands.ts`): green, harvest, moor, snow. Colours, trees, light, roofs and
+air come from there; farms and villages swap sides, paint and names per leg.
+
+**The Drove.** Twelve sheep, one leg after another. Each gate wants a number, one more each time (5, 6,
+7, 8, 10...); too few and the run ends. Whoever got in comes along, by name. Each leg adds one new thing:
+river, fox, tractor, goat, post van, bogs, rain, brambles, foxes, thunder. Your best is counted in
+gates, not points: "how far did you get" is the question. Time carries on from leg to leg, three legs
+to a day.
+
+**Foxes** shadow the flock behind the wall and go for whoever is furthest from a dog, then drag her off;
+a bark or a dog running at it makes it let go. **The post van** never stops, honks, and bumps two sheep at
+most each time through (it took thirteen at once at first). Lost is always cartoon: she flies up, sits
+down dizzy, and goes home. **Strays** wait well off the track saying "baa?"; go near and they join.
+Unfound ones never count against you, but the rest card says how many you missed.
+
+**Drawing.** Two valleys are kept at most besides the menu's; the next leg is built behind the rest card
+(about 0.65 s of work here), and old ones and old sheep hand their shapes back.
+
 ## 2026-12-24: Sprint button, stamina that grows, and Down becomes Sneak (Claude Opus 5.6)
 
 Kyle: wants a sprint button and a stamina meter that can get better with time; people don't get what
@@ -10,7 +37,8 @@ Down does.
 **Sprint.** Phones have a Sprint button (hold it, or tap to keep running). Dragging past the stick's ring
 no longer sprints: nobody knew, and it scared sheep by accident. The ring round the button is your
 stamina; a computer has the bar. Run right out and you're puffed: no sprinting until 32 is back,
-instead of stuttering at zero.
+instead of stuttering at zero. The ring is placed by size, not by its edges: on Kyle's iPhone it sat off
+centre. The extra stamina's arc is centred over the top.
 
 **Fitness.** Every metre you sprint counts, 10 levels, each +8 stamina (100 up to 180), the first after
 150 m. Extra stamina shows as a second ring. It belongs to the player, not the breed, and lives on

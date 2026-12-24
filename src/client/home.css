@@ -97,6 +97,11 @@ body[data-sheet]:not([data-sheet=""]) #home::before { opacity: 0; }
 .course b em { font-style: normal; font-size: 13px; color: var(--good); }
 .course > span:last-child { font-size: 14px; line-height: 1.35; color: var(--ink-soft); margin: 2px 8px 0; }
 .course.on { box-shadow: inset 0 0 0 3.5px var(--hedge); }
+.routes { grid-template-columns: 1fr 1fr; align-items: stretch; }
+.routes .course { align-content: start; padding: 5px 5px 10px; } .routes .scene { width: 100%; aspect-ratio: 120 / 46; border-radius: 12px; display: block; }
+.routes .course b { font-size: 16px; margin: 8px 6px 0; flex-wrap: wrap; column-gap: 8px; } .routes .course > span:last-child { font-size: 13px; margin: 2px 6px 0; }
+.routes .endless { grid-column: 1 / -1; order: -1; } .routes .endless .scene { aspect-ratio: 120 / 26; }
+.flock-head { margin: 18px 0 0; font-size: 15px; }
 .course[disabled] { cursor: default; opacity: 0.85; }
 .maps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
 .map { display: block; width: 100%; height: 62px; border-radius: 6px; } .maps .map:first-child { border-top-left-radius: 11px; } .maps .map:last-child { border-top-right-radius: 11px; }

@@ -1,5 +1,5 @@
 /**
- * Rain and storms on screen: the light dims and cools, rain falls around the camera, puddle-dark
+ * Rain, storms and snow on screen: the light dims and cools, rain falls around the camera, puddle-dark
  * fog closes in; in a storm each strike is a bolt from the sky, a white flash, and a moment later
  * the thunder (louder the closer it hit).
  */
@@ -22,6 +22,8 @@ export class WeatherView {
   private flashT = 0;
   private bolt: THREE.Mesh | null = null;
   private m = new THREE.Matrix4();
+  private at = new THREE.Vector3();
+  private one = new THREE.Vector3();
   private rainSound: { stop: () => void; setLevel: (v: number) => void } | null = null;
 
   constructor(private stage: Stage, lowfx: boolean) {
@@ -34,6 +36,50 @@ export class WeatherView {
     stage.scene.add(this.rain);
   }
 
+  /** Snowflakes: soft dots drifting down round you, on the snow road. */
+  private flakes: { pts: THREE.Points; at: Float32Array; sway: Float32Array } | null = null;
+  private snow(on: boolean, wind: PublicView['wind'], focus: { x: number; z: number }, y: number, dt: number): void {
+    if (!on) {
+      if (this.flakes) this.flakes.pts.visible = false;
+      return;
+    }
+    const n = this.drops.length;
+    if (!this.flakes) {
+      const at = new Float32Array(n * 3);
+      const sway = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        at.set([focus.x + Math.random() * 56 - 28, y + Math.random() * 14 - 2, focus.z + Math.random() * 56 - 36], i * 3);
+        sway[i] = Math.random() * 6.3;
+      }
+      const dot = document.createElement('canvas');
+      dot.width = dot.height = 32;
+      const c = dot.getContext('2d')!;
+      const glow = c.createRadialGradient(16, 16, 2, 16, 16, 15);
+      glow.addColorStop(0, '#ffffff');
+      glow.addColorStop(0.5, '#ffffffcc');
+      glow.addColorStop(1, '#ffffff00');
+      c.fillStyle = glow;
+      c.fillRect(0, 0, 32, 32);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+      const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.24, map: new THREE.CanvasTexture(dot), transparent: true, depthWrite: false, fog: false }));
+      pts.frustumCulled = false;
+      this.flakes = { pts, at, sway };
+      this.stage.scene.add(pts);
+    }
+    const { pts, at, sway } = this.flakes;
+    pts.visible = true;
+    // Kept in a box round you: whatever leaves one side comes back in the other.
+    const wrap = (v: number, mid: number, half: number) => (v < mid - half ? v + half * 2 : v > mid + half ? v - half * 2 : v);
+    for (let i = 0; i < n; i++) {
+      const s = (sway[i] += dt * (0.8 + (i % 5) * 0.2));
+      at[i * 3] = wrap(at[i * 3] + (Math.sin(s) * 0.5 + wind.x * wind.s * 5) * dt, focus.x, 28);
+      at[i * 3 + 1] = wrap(at[i * 3 + 1] - (1.3 + (i % 7) * 0.16) * dt, y + 5, 7);
+      at[i * 3 + 2] = wrap(at[i * 3 + 2] + (Math.cos(s * 0.8) * 0.4 + wind.z * wind.s * 5) * dt, focus.z - 8, 28);
+    }
+    pts.geometry.attributes.position.needsUpdate = true;
+  }
+
   private shade = 0;
 
   /** How hard it's raining on screen (0 dry, 1 pouring), eased in and out with the sky. */
@@ -41,9 +87,11 @@ export class WeatherView {
     return this.mix;
   }
 
-  update(pub: PublicView, focus: { x: number; z: number }, dt: number): void {
+  /** `y`: how high the ground is where you are (the valleys have hills). */
+  update(pub: PublicView, focus: { x: number; z: number }, dt: number, y = 0): void {
     const kind = pub.phase === 'lobby' ? 'clear' : pub.weather.kind;
-    const wantRain = kind === 'clear' ? 0 : 1;
+    this.snow(kind === 'snow', pub.wind, focus, y, dt);
+    const wantRain = kind === 'rain' || kind === 'storm' ? 1 : 0;
     const wantStorm = kind === 'storm' ? 1 : 0;
     this.mix += (wantRain - this.mix) * Math.min(1, dt * 1.5);
     this.storm += (wantStorm - this.storm) * Math.min(1, dt * 1.5);
@@ -54,6 +102,7 @@ export class WeatherView {
     if (pub.weather.flashes > this.flashes && pub.phase === 'playing') {
       this.flashT = 0.6;
       this.strike(pub.weather.fx, pub.weather.fz);
+      this.bolt!.position.y = y;
       const d = Math.hypot(pub.weather.fx - focus.x, pub.weather.fz - focus.z);
       sfx.thunder(Math.max(0.35, 1 - d / 60), Math.min(1.4, 0.15 + d / 40));
       const el = document.getElementById('flash');
@@ -90,8 +139,10 @@ export class WeatherView {
 
     // Rain falls in a box round where the camera is looking, slanting with the wind.
     this.rain.visible = this.mix > 0.05;
+    this.rain.position.y = y - 1;
     (this.rain.material as THREE.MeshBasicMaterial).opacity = 0.5 * this.mix;
     if (this.rain.visible) {
+      const cam = this.stage.camera.position;
       const slant = new THREE.Quaternion().setFromEuler(new THREE.Euler(pub.wind.z * pub.wind.s * 0.5, 0, -pub.wind.x * pub.wind.s * 0.5));
       this.drops.forEach((p, i) => {
         p.y -= p.v * dt;
@@ -102,7 +153,10 @@ export class WeatherView {
           p.x = focus.x + Math.random() * 60 - 30;
           p.z = focus.z + Math.random() * 50 - 30;
         }
-        this.m.compose(new THREE.Vector3(p.x, p.y, p.z), slant, new THREE.Vector3(1, 1, 1));
+        // Not right in front of the lens: one drop there is a white bar across the screen.
+        this.at.set(p.x, p.y, p.z);
+        const close = Math.abs(p.x - cam.x) < 4 && Math.abs(p.z - cam.z) < 4 && Math.abs(p.y + y - 1 - cam.y) < 5;
+        this.m.compose(this.at, slant, this.one.setScalar(close ? 0 : 1));
         this.rain.setMatrixAt(i, this.m);
       });
       this.rain.instanceMatrix.needsUpdate = true;

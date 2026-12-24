@@ -15,7 +15,8 @@ import { makeBrain, tickBot } from './bots';
 import { bark, moveDog, separateDogs } from './dogs';
 import { spawnFlock, tickFlock } from './flock';
 import { tickGoats } from './goat';
-import { tickTractor } from './tractor';
+import { tickFoxes } from './fox';
+import { tickTraffic } from './traffic';
 import { tickWind } from './wind';
 import { tickWeather } from './weather';
 import { arriveAt, gatherInHub, pet, setPractising, tickLobby } from './lobby';
@@ -62,7 +63,10 @@ export class GameRoom implements Room {
   calm: Room['calm'] = freshCalm();
   leaderboard: Room['leaderboard'] = [];
   noises: Room['noises'] = [];
-  tractor: Room['tractor'] = null;
+  traffic: Room['traffic'] = [];
+  foxes: Room['foxes'] = [];
+  seed = 1;
+  carry: Room['carry'] = null;
   rng: Rng;
   private conns = new Map<string, string>();
   nextId = 1;
@@ -200,7 +204,7 @@ export class GameRoom implements Room {
       else Object.assign(d, { spectator: false, frozen: 0, auto: null, practising: false });
     }
     this.goats = [];
-    this.tractor = null;
+    [this.traffic, this.foxes, this.carry] = [[], [], null];
     this.field = PRACTICE;
     gatherInHub(this);
     this.wind = { x: 1, z: 0, s: 0 };
@@ -224,7 +228,8 @@ export class GameRoom implements Room {
       tickWind(this, dt);
       tickWeather(this, dt);
       tickGoats(this, dt);
-      tickTractor(this, dt);
+      tickTraffic(this, dt);
+      tickFoxes(this, dt);
     }
     if (this.phase === 'playing' || this.phase === 'lobby') tickFlock(this, dt);
     this.noises = [];

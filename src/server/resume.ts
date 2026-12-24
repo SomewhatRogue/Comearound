@@ -11,7 +11,10 @@
 import { COURSES, VERSUS_POOL, fieldById, type CourseId } from '../shared/field';
 import type { FieldScore, LeaderRow, Look, Mode, PublicView } from '../shared/protocol';
 import { DOG } from '../shared/tuning';
+import { parseLeg } from '../shared/route';
+import { MOOD } from '../shared/valley';
 import { makeBrain } from './bots';
+import { spawnFlock } from './flock';
 import { startField } from './round';
 import type { Dog, Room } from './state';
 
@@ -32,7 +35,8 @@ export interface RoomSave {
   fieldScores: FieldScore[][];
   leaderboard: LeaderRow[];
   dogs: DogSave[];
-  sheep: { x: number; z: number; rot: number; team: 0 | 1 | null; lost: boolean }[];
+  /** `id` and `mood` came later: older saves go by position in the list. */
+  sheep: { id?: number; mood?: number; x: number; z: number; rot: number; team: 0 | 1 | null; lost: boolean }[];
   goats: { x: number; z: number }[];
 }
 
@@ -48,7 +52,7 @@ export function saveRoom(room: Room): RoomSave | null {
     v: 1, at: Date.now(), phase: room.phase, mode: room.mode, course: room.course, fieldIdx: room.fieldIdx, fieldCount: room.fieldCount,
     fieldId: room.field.id, versusIds: room.versusFields.map((f) => f.id), timeLeft: room.timeLeft, fieldScores: room.fieldScores, leaderboard: room.leaderboard,
     dogs: [...room.dogs.values()].map((d) => ({ id: d.id, token: d.token, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: !!d.bot || d.token.startsWith('bot-'), spectator: d.spectator })),
-    sheep: room.sheep.map((s) => ({ x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
+    sheep: room.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: room.goats.map((g) => ({ x: g.x, z: g.z })),
   };
 }
@@ -63,7 +67,7 @@ export function saveFromView(pub: PublicView, me: string, myToken: string): Room
     v: 1, at: Date.now(), phase: pub.phase, mode: pub.mode, course: pub.course, fieldIdx: pub.fieldIdx, fieldCount: pub.fieldCount, fieldId: pub.fieldId,
     timeLeft: pub.timeLeft, fieldScores: pub.fieldScores, leaderboard: pub.leaderboard,
     dogs: pub.dogs.map((d) => ({ id: d.id, token: d.id === me ? myToken : d.bot ? `bot-${d.id}` : `back-${d.id}`, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: d.bot, spectator: d.spectator })),
-    sheep: pub.sheep.map((s) => ({ x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
+    sheep: pub.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: pub.goats.map((g) => ({ x: g.x, z: g.z })),
   };
 }
@@ -98,9 +102,21 @@ export function restoreRoom(room: Resumable, save: RoomSave, connected: string[]
   }
   room.nextId = Math.max(room.nextId, ...save.dogs.map((d) => Number(d.id.replace(/\D/g, '')) + 1 || 0));
   room.hostId = null;
+  // A generated road is remade from its id.
+  room.seed = parseLeg(save.fieldId)?.seed ?? room.seed;
+  room.carry = null;
   // The field afresh (pens, wind, weather, goats' moods), then everything back where it was.
   startField(room);
   for (const s of save.dogs) Object.assign(room.dogs.get(s.id)!, { x: s.x, z: s.z, rot: s.rot });
+  // The Drove's flock is whoever is left of it, by name.
+  if (save.sheep.every((s) => s.id !== undefined)) {
+    room.carry = save.sheep.map((s) => s.id!);
+    const all = spawnFlock({ ...room, field: { ...room.field, flocks: [{ ...room.field.flocks[0], ids: room.carry }] } } as Room);
+    room.sheep = all;
+    room.carry = null;
+    // A fox that had one drops her: it has to start over too.
+    save.sheep.forEach((s, i) => (all[i].mood = s.mood === MOOD.waiting ? MOOD.waiting : MOOD.none));
+  }
   if (room.sheep.length === save.sheep.length) save.sheep.forEach((s, i) => Object.assign(room.sheep[i], { x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost, wx: s.x, wz: s.z }));
   if (room.goats.length === save.goats.length) save.goats.forEach((g, i) => Object.assign(room.goats[i], { x: g.x, z: g.z, wx: g.x, wz: g.z }));
   room.phase = save.phase;

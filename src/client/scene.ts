@@ -17,6 +17,7 @@ import { lowFences } from './lowfence';
 import { AgilityCourse, type AgilityEvents } from './agility';
 import { Wildlife } from './wildlife';
 import { animateProps, windmillMesh } from './props';
+import { VALLEY } from '../shared/valley';
 import { ValleyView } from './valley/view';
 
 export const TEAM_COLORS = ['#3d7dd8', '#e8762c'] as const;
@@ -101,8 +102,9 @@ export class FieldView {
   agility: AgilityCourse | null = null;
   agilityEvents: AgilityEvents = { onStep: () => {}, onWrong: () => {}, onFinish: () => {} };
   id = '';
-  /** The Long Drive's valley: built the first time it's shown, then kept. */
+  /** The valley on screen. The Long Drive's is kept once built (the main menu stands in it); generated ones come and go. */
   valley: ValleyView | null = null;
+  private valleys = new Map<string, ValleyView>();
 
   constructor(private stage: Stage, private lowfx: boolean, private phone = false) {}
 
@@ -111,11 +113,25 @@ export class FieldView {
     return !!this.valley?.group.visible;
   }
 
+  /** Build a valley before it's needed (the next leg, while everyone reads the card), and let old ones go. */
+  prepare(f: FieldDef): void {
+    if (!f.drive || this.valleys.has(f.id)) return;
+    for (const [id, v] of this.valleys) {
+      if (id === VALLEY.id || v === this.valley || this.valleys.size < 3) continue;
+      v.dispose();
+      this.valleys.delete(id);
+    }
+    const v = new ValleyView(f, this.lowfx ? 'low' : this.phone ? 'phone' : 'high');
+    v.group.visible = false;
+    this.valleys.set(f.id, v);
+    this.stage.scene.add(v.group);
+  }
+
   show(f: FieldDef, mode: 'trials' | 'versus'): void {
     const id = `${f.id}|${mode}`;
     if (id === this.id) return;
     this.id = id;
-    if (this.valley) this.valley.group.visible = !!f.drive;
+    if (this.valley) this.valley.group.visible = false;
     if (this.group) {
       this.stage.scene.remove(this.group);
       this.group.traverse((o) => {
@@ -125,10 +141,9 @@ export class FieldView {
     }
     if (f.drive) {
       this.group = this.scenery = this.wildlife = this.water = this.agility = null;
-      if (!this.valley) {
-        this.valley = new ValleyView(f, this.lowfx ? 'low' : this.phone ? 'phone' : 'high');
-        this.stage.scene.add(this.valley.group);
-      }
+      this.prepare(f);
+      this.valley = this.valleys.get(f.id)!;
+      this.valley.wake();
       return;
     }
     // Back in the fields: their own light, colours and lens (the weather sets the brightness).

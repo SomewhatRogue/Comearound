@@ -2,7 +2,7 @@
  * The main menu: a painted fingerpost standing in the valley, one arm per thing to do, with your
  * dog and the flock strolling by behind it. Also the little maps of each field for the sheets.
  */
-import { COURSES, penWalls, type FieldDef } from '../shared/field';
+import { COURSES, DRIVES, penWalls, type FieldDef } from '../shared/field';
 import type { Look } from '../shared/protocol';
 import { CAST } from '../shared/valley';
 
@@ -17,6 +17,7 @@ export interface HomeState {
   pack: string;
   /** The way back into a friends' game you fell out of. */
   offer: string | null;
+  /** Gates got through on your best run of The Drove. */
   best: number;
 }
 
@@ -30,9 +31,9 @@ const arm = (cls: string, act: string, v: string, name: string, note: string) =>
 
 export function homeHtml(s: HomeState): string {
   const wait = !s.host;
-  const trials = Object.keys(COURSES).length - 1;
+  const trials = Object.keys(COURSES).length - DRIVES.length;
   const arms = [
-    arm('main', 'drive', '', 'The Long Drive', wait ? `${esc(s.hostName)} sets off` : s.best ? `Co-op, farm to village. Best ${s.best}` : 'Co-op, farm to village before dark'),
+    arm('main', 'drive', '', 'The Long Drive', wait ? `${esc(s.hostName)} sets off` : s.best ? `Co-op, five roads. Furthest: ${s.best} gate${s.best > 1 ? 's' : ''}` : 'Co-op. Five roads, one never ends'),
     arm('', 'sheet', 'play', 'Trials', `co-op, ${trials} courses`),
     arm('', 'sheet', 'versus', 'Versus', 'two teams'),
     arm('dog', 'sheet', 'dog', s.look.breed === 'chicken' ? 'My chicken' : 'My dog', `<i style="background:${esc(s.look.collar)}"></i>${esc(s.look.name)}`),

@@ -18,6 +18,8 @@ import { Hearts, newIdle, patSound, tickIdle, type Idle } from './lobbypack';
 import { sfx } from './sfx';
 import { dogMesh, sheepMesh, type DogRig, type SheepRig } from './models';
 import { mudCoat, showMud, type MudCoat } from './mud';
+import { MOOD, STRAY_ID, castOf } from '../shared/valley';
+import { Foxes } from './foxview';
 import { castRig, castSay, type CastRig } from './valley/castrig';
 import { TEAM_COLORS, label, type Stage } from './scene';
 
@@ -32,7 +34,7 @@ const lerpAngle = (a: number, b: number, k: number) => {
 };
 
 interface DogView { jump: Jump['phase']; jumpScale: number; rig: DogRig; tag: CSS2DObject; key: string; facing: number; phase: number; poses: Poses; pose: Pose; lastX: number; lastZ: number; speed: number; eye: THREE.Mesh; calm: THREE.Mesh; barks: number; pets: number; idle: Idle; size: number; pitch: number; chicken: boolean; flap: number; mud: MudCoat; lift: number; still: number }
-interface SheepView { rig: SheepRig; facing: number; phase: number; lastX: number; lastZ: number; speed: number; penned: boolean; hop: number; jitter: number; cast: CastRig | null }
+interface SheepView { rig: SheepRig; facing: number; phase: number; lastX: number; lastZ: number; speed: number; penned: boolean; hop: number; jitter: number; cast: CastRig | null; gone?: number; base?: number }
 
 export class Entities {
   private dogs = new Map<string, DogView>();
@@ -44,6 +46,7 @@ export class Entities {
   private calmGeo = new THREE.RingGeometry(DOG.calmRadius - 0.15, DOG.calmRadius, 40);
   private ringGeo = new THREE.RingGeometry(0.85, 1, 40);
   private hearts: Hearts;
+  private foxes: Foxes;
   /** Smoothed render positions, for the HUD (pops) and sounds. */
   readonly pos = new Map<string, THREE.Vector3>();
   /** Fired when a dog barks or the goat bleats, with where (for sounds). */
@@ -74,6 +77,8 @@ export class Entities {
       const p = this.v.copy(at).project(cam);
       const [x, y] = [(p.x * W) / 2, (p.y * H) / 2];
       const far = Math.hypot(at.x - cam.position.x, at.z - cam.position.z) > 46;
+      // Somebody waiting to be found calls out when you're near enough to go and get her.
+      if (c.mood === MOOD.waiting) c.say.element.style.opacity = Math.hypot(at.x - cam.position.x, at.z - cam.position.z) > 38 ? '0' : '1';
       const show = !far && taken.every(([a, b]) => Math.abs(a - x) > 58 || Math.abs(b - y) > 19);
       if (show) taken.push([x, y]);
       c.tag.element.style.opacity = show ? '1' : '0';
@@ -83,6 +88,7 @@ export class Entities {
 
   constructor(private stage: Stage) {
     this.hearts = new Hearts();
+    this.foxes = new Foxes(stage.scene);
   }
   /** Each dog's size and bark pitch (set by main.ts from the breed), for hearts and yips. */
   sizeOf: (breed: string) => number = () => 1;
@@ -95,8 +101,9 @@ export class Entities {
     this.field = fieldById(pub.fieldId);
     const k = 1 - Math.exp(-dt * 14);
     this.syncDogs(pub, you, predicted, dt, k, time);
-    this.syncSheep(pub, dt, k, time);
+    this.syncSheep(pub, dt, k, time, predicted);
     this.syncGoat(pub, dt, k, time);
+    this.foxes.sync(pub.foxes, `${pub.fieldId}:${pub.fieldIdx}`, this.field, dt, k);
     this.hearts.tick(dt);
     // Expanding rings for barks and bleats.
     for (const r of this.rings) {
@@ -293,7 +300,7 @@ export class Entities {
     this.pos.delete(id);
   }
 
-  private syncSheep(pub: PublicView, dt: number, k: number, time: number): void {
+  private syncSheep(pub: PublicView, dt: number, k: number, time: number, predictedAt: { x: number; z: number } | null): void {
     const seen = new Set<string>();
     // Sorting fields: team 1 sheep are black sheep. Ids restart every field, so key by field too.
     const sort = !!fieldById(pub.fieldId).sort;
@@ -301,6 +308,7 @@ export class Entities {
       const key = `${pub.fieldId}:${pub.fieldIdx}:${s.id}`;
       seen.add(key);
       let v = this.sheep.get(key);
+      const fresh = !v;
       if (!v) {
         const cast = this.field.drive ? castRig(s.id) : null;
         const rig = cast?.rig ?? sheepMesh(sort && s.team === 1);
@@ -311,6 +319,18 @@ export class Entities {
       }
       const root = v.rig.root;
       root.visible = !s.lost;
+      // Bumped by the van: up, over, down on her bottom, seeing stars, and off home.
+      if (s.lost && !v.gone && s.mood === MOOD.bumped && !fresh) v.gone = 0.001;
+      if (s.lost && v.gone && v.gone < 2.6) {
+        const t = (v.gone += dt) - 0.001;
+        root.visible = true;
+        const up = Math.min(1, t / 0.9);
+        root.position.y = heightAt(this.field, root.position.x, root.position.z) + Math.sin(up * Math.PI) * 2.6;
+        root.rotation.set(up < 1 ? -up * Math.PI * 2 : -0.5 - Math.sin(t * 9) * 0.06, v.facing, up < 1 ? 0 : Math.sin(t * 7) * 0.12);
+        root.scale.setScalar((v.base ??= root.scale.x) * Math.min(1, (2.6 - t) * 4));
+        continue;
+      }
+      if (s.mood === MOOD.carried) v.facing = s.rot;
       root.position.x += (s.x - root.position.x) * k;
       root.position.z += (s.z - root.position.z) * k;
       root.position.y = heightAt(this.field, root.position.x, root.position.z);
@@ -318,7 +338,8 @@ export class Entities {
       this.sheepPos.set(s.id, root.position);
       if (v.cast) {
         if (castSay(v.cast, s.penned ? 0 : s.mood ?? 0)) this.onSheepSay(s.id, s.mood ?? 0, root.position);
-        v.cast.tag.visible = !s.penned && !s.lost;
+        // The five you set off with are always named; strays only up close, or up to something.
+        v.cast.tag.visible = !s.penned && !s.lost && (s.id < STRAY_ID || !!s.mood || (!!predictedAt && Math.hypot(predictedAt.x - s.x, predictedAt.z - s.z) < 7));
       }
       v.speed += (moved - v.speed) * Math.min(1, dt * 8);
       [v.lastX, v.lastZ] = [root.position.x, root.position.z];
@@ -333,7 +354,7 @@ export class Entities {
       v.penned = s.penned;
       v.hop = Math.max(0, v.hop - dt * 2.2);
       const shiver = s.fear > 0.5 ? Math.sin(time * 40 + v.jitter) * 0.02 * s.fear : 0;
-      v.rig.body.position.y = (v.cast && s.id === 3 ? 0.5 : 0.42) + (running ? Math.abs(Math.sin(v.phase)) * 0.07 : 0) + Math.sin(v.hop * Math.PI) * 0.35;
+      v.rig.body.position.y = (v.cast && castOf(s.id)?.habit === 'greedy' ? 0.5 : 0.42) + (running ? Math.abs(Math.sin(v.phase)) * 0.07 : 0) + Math.sin(v.hop * Math.PI) * 0.35;
       v.rig.body.position.x = shiver;
       // Grazing: head down in the grass, nibbling (a little chewing nod), looking up now and then.
       const lookUp = Math.sin(time * 0.31 + v.jitter * 2) > 0.85;
@@ -345,6 +366,8 @@ export class Entities {
     for (const [id, v] of this.sheep) {
       if (seen.has(id)) continue;
       this.stage.scene.remove(v.rig.root);
+      // Hand the shapes back (any still shared are sent to the graphics card again when next drawn).
+      v.rig.root.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
       v.cast?.tag.element.remove();
       v.cast?.say.element.remove();
       this.sheep.delete(id);

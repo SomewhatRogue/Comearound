@@ -15,5 +15,5 @@ for (let seed = 1; seed <= Number(process.argv[2] ?? 4); seed++) {
     if (Math.abs(t % 30) < 0.05) { const zs = room.sheep.map((s) => s.z).sort((a, b) => a - b); line += ` ${t.toFixed(0)}s:${zs[0].toFixed(0)}/${zs[7].toFixed(0)}/${zs[13].toFixed(0)}`; }
   }
   console.log(`seed ${seed} end ${t.toFixed(0)}s`, line);
-  console.log('   out:', room.sheep.filter((s) => !isPenned(room.field, s)).map((s) => `${castOf(s.id)?.name ?? s.id}@${s.x.toFixed(0)},${s.z.toFixed(0)}`).join(' ') || 'none', '| roll', JSON.stringify(room.fieldScores[0]?.[0].roll?.map((r) => [castOf(r.id)!.name, r.order, r.count])), room.fieldScores[0]?.[0].score, 'honks', room.tractor?.honks);
+  console.log('   out:', room.sheep.filter((s) => !isPenned(room.field, s)).map((s) => `${castOf(s.id)?.name ?? s.id}@${s.x.toFixed(0)},${s.z.toFixed(0)}`).join(' ') || 'none', '| roll', JSON.stringify(room.fieldScores[0]?.[0].roll?.map((r) => [castOf(r.id)!.name, r.order, r.count])), room.fieldScores[0]?.[0].score);
 }
