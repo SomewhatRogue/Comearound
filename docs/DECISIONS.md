@@ -2,6 +2,15 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: The pack hangs on the signpost (Claude Opus 5.6)
+
+Kyle: the pack card blocked the scenery on phones, and the film-like view is what he likes about the
+home page. The card is gone. Everyone's faces now sit on top of the post (yours big, friends beside
+it, crown on the host, "+3" past five) with one "Invite friends" tab that shrinks to a plus once
+someone's in. Tap it for the full Your pack page. Rule: nothing sits between the title and the
+signpost on an upright phone except short-lived notes. The line under the title takes a turn saying
+whose pack it is. Notes on the main menu show below that line instead of over the title.
+
 ## 2026-12-24: New dogs, and "your pack" everywhere (Claude Opus 5.6)
 
 **Dogs.** Every dog is now sculpted (`src/client/dogs/`): one lofted body per breed from measured

@@ -371,10 +371,6 @@ export class Online {
     return JSON.stringify([this.mode, this.state, this.friends, this.room, this.shared]);
   }
 
-  status(): { code: string; state: string } {
-    return { code: this.mode === 'friends' && this.state === 'host' ? this.room : '', state: this.state };
-  }
-
   /** The Friends sheet, under the pictures of who's in. */
   html(pub?: PublicView): string {
     const code = (label: string) => `<div class="join-code"><input id="code-input" maxlength="12" placeholder="${label}" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chip" data-act="joincode">Join</button></div>`;

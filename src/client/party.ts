@@ -151,10 +151,6 @@ export class Party {
     this.onChange();
   }
 
-  status(): { code: string; state: string } {
-    return { code: '', state: this.state };
-  }
-
   key(): string {
     return JSON.stringify([this.state, this.games, this.guestOf?.peer, this.guestCount]);
   }

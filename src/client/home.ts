@@ -13,14 +13,13 @@ export interface HomeState {
   /** Whether you're the one who starts things. */
   host: boolean;
   hostName: string;
-  /** The pack card (pack.ts). */
+  /** Everyone's faces, for the top of the post (pack.ts). */
   pack: string;
   /** The way back into a friends' game you fell out of. */
   offer: string | null;
   best: number;
 }
 
-const SHEEP = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M13 27v6M17 28v6M24 28v6M28 27v6" stroke="#2b2a22" stroke-width="2.6" stroke-linecap="round"/><path d="M9 23a5 5 0 0 1 1-8 6 6 0 0 1 9-4 6 6 0 0 1 9 2 5 5 0 0 1 3 9 5 5 0 0 1-6 5 7 7 0 0 1-10 1 5 5 0 0 1-6-5z" fill="#fff" stroke="#2b2a22" stroke-width="2"/><path d="M29 14c4-1 6 1 6 4s-2 5-4 5-4-3-4-5 0-3 2-4z" fill="#2b2a22"/></svg>';
 const ICON = {
   sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   music: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V6l10-2v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7" cy="17" r="2.6" fill="currentColor"/><circle cx="17" cy="15" r="2.6" fill="currentColor"/><path class="off" d="M4 4l16 16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -40,14 +39,17 @@ export function homeHtml(s: HomeState): string {
     arm('path', 'meadow', '', 'The meadow', 'run about'),
   ].join('');
   const offer = s.offer ? `<div class="rejoin-offer"><span>${esc(s.offer)}</span><button class="chip on" data-act="rejoin">Rejoin</button><button class="link" data-act="norejoin" aria-label="No thanks">&times;</button></div>` : '';
-  return `<header><h1>Come Bye!</h1><p id="home-line"></p>${offer}${s.pack}</header>
-    <nav class="sign" aria-label="Main menu"><i class="post"></i><i class="ring">${SHEEP}</i>${arms}</nav>
+  return `<header><h1>Come Bye!</h1><p id="home-line"></p>${offer}</header>
+    <nav class="sign" aria-label="Main menu"><i class="post"></i>${s.pack}${arms}</nav>
     <div class="tools"><button class="tool" data-act="audio" data-v="sound" aria-label="Sound">${ICON.sound}</button><button class="tool" data-act="audio" data-v="music" aria-label="Music">${ICON.music}</button><button class="tool" data-act="help" aria-label="How to herd">?</button></div>`;
 }
 
 /** Under the name of the game: the flock, introduced one at a time. */
-export function homeLine(time: number): string {
-  const c = CAST[Math.floor(time / 5.5) % CAST.length];
+export function homeLine(time: number, pack = ''): string {
+  const n = CAST.length + (pack ? 1 : 0);
+  const i = Math.floor(time / 5.5) % n;
+  if (i === CAST.length) return pack;
+  const c = CAST[i];
   return `<b>${c.name}.</b> ${c.line}`;
 }
 

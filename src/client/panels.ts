@@ -7,12 +7,12 @@ import { COURSES, fieldById, type CourseId } from '../shared/field';
 import { DEFAULT_COAT, type Breed } from '../shared/looks';
 import { Creator } from './creator';
 import { homeHtml, homeLine } from './home';
-import { homePack, hydrate, type PartyStatus } from './pack';
+import { homePack, hydrate, packLine } from './pack';
 import { botsPick, driveSheet, friendsSheet, trialsSheet, versusSheet, type PlayState, type Sheet } from './hub';
 import type { ClientMsg, FieldScore, Look, Mode, PrivateView, PublicView } from '../shared/protocol';
 import { TEAM_NAMES } from './scene';
 /** Extra lobby lines from whichever online layer is running (friends on the page, or an online room). */
-export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; status?(): PartyStatus; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
+export interface LobbyExtra { html(pub?: PublicView, me?: PrivateView): string; key(): string; forceBots?: boolean; join?(v: string): void; leave?(): void; retry?(): void; share?(): void; joinCode?(code: string): void; newRoom?(): void; hostRoom?(): void; copyDetails?(): void; rejoin?(): void; rejoinOffer?(): string | null; dismissRejoin?(): void }
 import { sfx } from './sfx';
 import { bark } from './sounds';
 import { castList, rollHtml } from './valley/hud';
@@ -154,12 +154,11 @@ export class Panels {
 
     const post = document.getElementById('home')!;
     const offer = home ? this.party?.rejoinOffer?.() ?? null : null;
-    const status = this.party?.status?.() ?? null;
-    const hk = home ? JSON.stringify([this.look, pub.dogs.filter((d) => !d.bot).map((d) => [d.id, d.look, d.connected]), host, pub.hostId, offer, status]) : 'off';
+    const hk = home ? JSON.stringify([this.look, pub.dogs.filter((d) => !d.bot).map((d) => [d.id, d.look, d.connected]), host, pub.hostId, offer]) : 'off';
     if (hk !== this.keys.home) {
       const was = this.keys.home;
       this.keys.home = hk;
-      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me, status), offer, best: this.bests.drive }) : '';
+      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me), offer, best: this.bests.drive }) : '';
       hydrate(post);
       post.hidden = !home;
       // The arms swing out when you arrive, not every time something on them changes.
@@ -168,7 +167,7 @@ export class Panels {
       document.dispatchEvent(new Event('audio-shown'));
     }
     if (home) {
-      const line = homeLine(performance.now() / 1000);
+      const line = homeLine(performance.now() / 1000, packLine(pub, me));
       const el = document.getElementById('home-line')!;
       if (el.dataset.line !== line) {
         el.dataset.line = line;

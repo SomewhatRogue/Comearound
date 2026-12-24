@@ -89,4 +89,5 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
 - Models are our own geometry: dogs in `src/client/dogs/` (`breeds.ts` proportions, `paint.ts` markings,
   `dog.ts` the sculpt, `pose.ts` poses fitted per breed), a front and back half joined mid-spine so
   postures can curve the back; everything else in `models.ts`.
-- Who's in your party is always `src/client/pack.ts`. Use it for any new mode's start screen.
+- Who's in your party is always `src/client/pack.ts`. Use it for any new mode's start screen. On the main menu it's only faces on
+  the post: keep the view between the title and the signpost clear.
