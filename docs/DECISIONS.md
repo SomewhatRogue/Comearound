@@ -22,6 +22,10 @@ who starts it. The solo/friends switch is gone: Invite friends opens a room, a c
 The Friends arm left the signpost, since the card does its job. The saved preview can't play
 online and says so on that page instead of hiding it.
 
+**Test links.** An invite made on a branch deployment pointed at the live site, so friends would have
+landed in the old game. Opened with `?pass=TOKEN` (its share token), a test version now keeps invites
+on itself. See `docs/ONLINE.md`.
+
 ## 2026-12-24: one front door, and a dog creator worth looking at (Claude Opus 5.6)
 
 Kyle: the main menu is still janky and the dog creator could be more beautiful (he likes the drive).

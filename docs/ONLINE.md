@@ -154,3 +154,11 @@ or anything that decides who a player is. Every failure listed here happened for
   match's fields; goats' moods and bots' plans restart.
 - The game's authority is the host's tab. A room server (the PartyServer worker in `src/server/worker.ts`
   already runs rooms server-side) would remove host fragility, at the cost of another host to run.
+
+## Playing a test version with friends
+
+A branch deployment sits behind Vercel's sign-in, so its invites used to point at the live site, which
+may be running a different version. Make a share link for the deployment and add the same token as
+`pass`: `https://<deployment>/?_vercel_share=TOKEN&pass=TOKEN`. The game then puts the pass in every
+invite, so friends land on the same version. The link expires after about a day, and each new
+deployment needs its own.

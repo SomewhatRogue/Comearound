@@ -353,7 +353,13 @@ export class Online {
   private link(): string {
     const site = (import.meta.env.VITE_SITE_URL as string | undefined)?.replace(/^https?:\/\//, '').replace(/\/$/, '');
     const privateHosts = String(import.meta.env.VITE_PRIVATE_HOSTS ?? '').split(',').filter(Boolean);
-    if (site && privateHosts.includes(location.host)) return `https://${site}/?room=${this.room}`;
+    if (site && privateHosts.includes(location.host)) {
+      // A test version opened with its share link (`?pass=`): friends need that pass too, and must
+      // land on this version, not the live site (which may be a different game).
+      const pass = new URLSearchParams(location.search).get('pass');
+      if (pass) return `${location.origin}/?_vercel_share=${encodeURIComponent(pass)}&pass=${encodeURIComponent(pass)}&room=${this.room}`;
+      return `https://${site}/?room=${this.room}`;
+    }
     return `${location.origin}${location.pathname}?room=${this.room}`;
   }
 
