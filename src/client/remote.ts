@@ -9,6 +9,7 @@
  */
 import { privateView, publicView } from '../server/view';
 import type { ClientMsg, Look, PrivateEvent, PrivateView, PublicView } from '../shared/protocol';
+import { TREATS, type Treat } from '../shared/treats';
 import { decodeMe, decodeView, encodeMe, encodeView, type WireMe, type WireView } from '../shared/wire';
 import type { LocalNet } from './local';
 import type { NamedRoomLike, Peer } from './liveroom';
@@ -18,7 +19,7 @@ const MAX_GUESTS = 7;
 const SEND_MS = 66;
 
 /** A guest as last heard: input, bark and pat counters, look, and whether they are practising. */
-type Guest = { inKey: string; bk: number; lookKey: string; pr: boolean; pt: number };
+type Guest = { inKey: string; bk: number; lookKey: string; pr: boolean; pt: number; tr: number; pk: number };
 
 export class HostEnd {
   readonly guests = new Map<string, Guest>();
@@ -62,7 +63,7 @@ export class HostEnd {
     let g = this.guests.get(p.peer);
     if (!g) {
       if (this.guests.size >= MAX_GUESTS) return;
-      g = { inKey: '', bk: Number(pr.bk) || 0, lookKey: JSON.stringify(look), pr: false, pt: Array.isArray(pr.pt) ? Number((pr.pt as unknown[])[1]) || 0 : 0 };
+      g = { inKey: '', bk: Number(pr.bk) || 0, lookKey: JSON.stringify(look), pr: false, pt: Array.isArray(pr.pt) ? Number((pr.pt as unknown[])[1]) || 0 : 0, tr: Number(pr.tr) || 0, pk: Array.isArray(pr.pk) ? Number((pr.pk as unknown[])[1]) || 0 : 0 };
       this.guests.set(p.peer, g);
       this.local.room.quietConns.add(p.peer);
       this.local.room.connect(p.peer);
@@ -87,6 +88,15 @@ export class HostEnd {
     if (pt && Number(pt[1]) > g.pt) {
       g.pt = Number(pt[1]);
       this.say(p.peer, { t: 'pet', id: String(pt[0]) });
+    }
+    if (Number(pr.tr) > g.tr) {
+      g.tr = Number(pr.tr);
+      this.say(p.peer, { t: 'treat' });
+    }
+    const pk = Array.isArray(pr.pk) ? (pr.pk as unknown[]) : null;
+    if (pk && Number(pk[1]) > g.pk) {
+      g.pk = Number(pk[1]);
+      if (String(pk[0]) in TREATS) this.say(p.peer, { t: 'pick', v: pk[0] as Treat });
     }
     const lookKey = JSON.stringify(look);
     if (lookKey !== g.lookKey) {
@@ -137,6 +147,8 @@ export class RemoteNet implements NetLike {
   onGone: () => void = () => {};
   private bk = 0;
   private pt = 0;
+  /** Treats used and picked, counted together. */
+  private tr = 0;
   private lastSeq = 0;
   private lastAt = performance.now();
   private seen: unknown = null;
@@ -181,7 +193,7 @@ export class RemoteNet implements NetLike {
 
   send(m: ClientMsg): void {
     const r = (n: number) => Math.round(n * 100) / 100;
-    const patch = m.t === 'input' ? { in: [r(m.dx), r(m.dz), m.sprint ? 1 : 0, m.crouch ? 1 : 0] } : m.t === 'bark' ? { bk: ++this.bk } : m.t === 'look' ? { look: m.look } : m.t === 'practise' ? { pr: m.on ? 1 : 0 } : m.t === 'pet' ? { pt: [m.id, ++this.pt] } : null;
+    const patch = m.t === 'input' ? { in: [r(m.dx), r(m.dz), m.sprint ? 1 : 0, m.crouch ? 1 : 0] } : m.t === 'bark' ? { bk: ++this.bk } : m.t === 'look' ? { look: m.look } : m.t === 'practise' ? { pr: m.on ? 1 : 0 } : m.t === 'pet' ? { pt: [m.id, ++this.pt] } : m.t === 'treat' ? { tr: ++this.tr } : m.t === 'pick' ? { pk: [m.v, ++this.tr] } : null;
     if (patch) void this.named.presence(patch).catch(() => {});
   }
 

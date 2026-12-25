@@ -317,6 +317,30 @@ export const sfx = {
   meep(volume = 1) {
     for (const at of [0, 0.15]) voice({ f0: 740, dur: 0.1, type: 'square', gain: 0.05 * volume, lp: 2200, at });
   },
+  /** Treats: a squeaky toy, a long hard look, something eaten whole, something regrettable, and finding one. */
+  squeak(volume = 1) {
+    voice({ f0: 1250, f1: 2150, dur: 0.09, type: 'triangle', gain: 0.11 * volume });
+    voice({ f0: 2100, f1: 1150, dur: 0.13, type: 'triangle', gain: 0.1 * volume, at: 0.1 });
+  },
+  stare(volume = 1) {
+    for (const f of [220, 277, 330]) voice({ f0: f, f1: f * 1.01, dur: 1.1, type: 'triangle', gain: 0.05 * volume, vib: 5, vibRate: 5 });
+    voice({ f0: 1760, dur: 0.5, gain: 0.03 * volume, at: 0.05 });
+  },
+  munch(volume = 1) {
+    for (const [i, at] of [0, 0.11, 0.22].entries()) noise({ dur: 0.07, f0: 1500 - i * 250, f1: 500, gain: 0.13 * volume, q: 1.4, at });
+    voice({ f0: 520, f1: 1040, dur: 0.25, type: 'triangle', gain: 0.09 * volume, at: 0.34 });
+  },
+  squelch(volume = 1) {
+    noise({ dur: 0.3, f0: 700, f1: 180, gain: 0.16 * volume, q: 2.5 });
+    voice({ f0: 190, f1: 90, dur: 0.35, type: 'sawtooth', gain: 0.06 * volume, lp: 700, vib: 22, vibRate: 12, at: 0.08 });
+  },
+  treat() {
+    [0, 5, 9, 12].forEach((s, i) => voice({ f0: semi(659, s), dur: 0.22, type: 'triangle', gain: 0.1, at: i * 0.07 }));
+  },
+  /** Bones landing in the bowl. */
+  bones(n = 3) {
+    for (let i = 0; i < Math.min(6, n); i++) voice({ f0: 880 + (i % 3) * 190, f1: 760 + (i % 3) * 190, dur: 0.06, type: 'square', gain: 0.035, lp: 2600, at: i * 0.075 });
+  },
   /** A fox making its move: a short dry yap. */
   yap(volume = 1) {
     voice({ f0: 760, f1: 430, dur: 0.12, type: 'sawtooth', gain: 0.07 * volume, lp: 1900 });

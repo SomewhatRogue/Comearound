@@ -121,8 +121,10 @@ export const BUILDS = [
 export const COLLARS = ['#e4572e', '#f3a712', '#29a19c', '#4f6d7a', '#8e5572', '#e88eb4', '#6a994e', '#7b2cbf', '#3d405b', '#bc6c25'];
 
 const BOT_NAMES = ['Biscuit', 'Juniper', 'Scout', 'Maple', 'Pepper', 'Waffles', 'Ziggy', 'Clover'];
+/** Something each of them likes to wear (wardrobe.ts), so you can see what there is. */
+const BOT_WEAR: { hat?: string; face?: string; neck?: string }[] = [{ hat: 'beanie' }, { neck: 'bandana' }, { hat: 'straw' }, { hat: 'daisies' }, { neck: 'bowtie' }, { hat: 'party' }, { face: 'shades' }, { neck: 'garland' }];
 /** The bot dog in seat `i` (seats are counted after the people), so a start screen can show who's coming. */
-export function botLook(i: number): { name: string; breed: Breed; coat: string; collar: string; eyes: string } {
+export function botLook(i: number): { name: string; breed: Breed; coat: string; collar: string; eyes: string; wear: { hat?: string; face?: string; neck?: string } } {
   const breed = DOG_BREEDS[(i + 2) % DOG_BREEDS.length];
-  return { name: BOT_NAMES[i % BOT_NAMES.length], breed, coat: DEFAULT_COAT[breed], collar: COLLARS[(i + 3) % COLLARS.length], eyes: 'brown' };
+  return { name: BOT_NAMES[i % BOT_NAMES.length], breed, coat: DEFAULT_COAT[breed], collar: COLLARS[(i + 3) % COLLARS.length], eyes: 'brown', wear: BOT_WEAR[i % BOT_WEAR.length] };
 }

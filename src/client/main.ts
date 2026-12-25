@@ -5,6 +5,8 @@
 import { currentAt, fieldById, inMud, inWater, nearLowFence, type FieldDef } from '../shared/field';
 import { BREEDS, COLLARS, DEFAULT_COAT, barkPitch, coatsFor } from '../shared/looks';
 import type { DogPub, Look, PublicView } from '../shared/protocol';
+import { TRICK } from '../shared/treats';
+import { cleanWear, type Wear } from '../shared/wardrobe';
 import { DOG, HAZARD, RIVER } from '../shared/tuning';
 import { collide } from '../server/physics';
 import { Entities } from './entities';
@@ -29,6 +31,7 @@ import { IntroTour } from './intro';
 import { DriveCamera } from './valley/camera';
 import { titleWalk } from './valley/title';
 import { PERCH, STAND_DAY, Stand } from './valley/stand';
+import { Bones } from './bones';
 import { Coach } from './coach';
 import { packStrip } from './pack';
 import { Fitness } from './stamina';
@@ -92,10 +95,11 @@ markLive();
 setInterval(markLive, 2000);
 
 const NAMES = ['Bramble', 'Nell', 'Moss', 'Pip', 'Fern', 'Tam', 'Juno', 'Skye', 'Bess', 'Rook'];
+const bones = new Bones();
 let look: Look = (() => {
   try {
     const l = JSON.parse(store.get('tac-dog') ?? '');
-    return (BREEDS as readonly string[]).includes(l?.breed) ? l : null;
+    return (BREEDS as readonly string[]).includes(l?.breed) ? { ...l, wear: bones.mine(cleanWear(l.wear)) } : null;
   } catch {
     return null;
   }
@@ -126,7 +130,7 @@ const net = new SwitchNet(local ?? new Net(room, token, () => look));
 const party = solo && local ? new Party(local, net, () => look, token) : online && local ? new Online(room, token, local, net, () => look) : null;
 const coach = new Coach();
 document.addEventListener('coach-again', () => coach.again());
-const panels = new Panels((m) => net.send(m), look, (l) => { look = l; store.set('tac-dog', JSON.stringify(l)); }, room, solo, party);
+const panels = new Panels((m) => net.send(m), look, (l) => { look = l; store.set('tac-dog', JSON.stringify(l)); }, room, solo, party, bones);
 if (params.has('meadow')) panels.home = false;
 if (party) {
   party.onChange = () => panels.refresh();
@@ -179,6 +183,11 @@ document.addEventListener('toggle-audio', (e) => {
 });
 
 input.onBark = () => net.send({ t: 'bark' });
+input.onTreat = () => net.send({ t: 'treat' });
+bones.onUnlock = (i) => {
+  hud.toast(`New in your wardrobe: ${i.name}!`, 'good');
+  sfx.treat();
+};
 input.onEscape = () => (panels.menuOpen = !panels.menuOpen);
 document.getElementById('menu-btn')!.addEventListener('click', () => (panels.menuOpen = !panels.menuOpen));
 
@@ -194,6 +203,8 @@ net.onEvent = (ev) => {
     hud.naughty(ev.words);
     music.duck(4);
   }
+  if (ev.kind === 'feat') bones.feat(ev.what);
+  if (ev.kind === 'got') sfx.treat();
   if (ev.kind === 'toast') hud.toast(ev.text);
   if (ev.kind === 'pop') hud.pop(ev.amount, ev.label, entities.pos.get(net.me?.you ?? ''), stage.camera);
 };
@@ -201,6 +212,16 @@ entities.onBark = (d, at) => {
   sounds.woof(d, Math.hypot(at.x - predicted.x, at.z - predicted.z));
   hud.floatText(d.look.breed === 'chicken' ? 'BAWK!' : 'WOOF!', at, stage.camera, 'woof');
 };
+const nearness = (at: { x: number; z: number }) => Math.max(0.12, 1 - Math.hypot(at.x - predicted.x, at.z - predicted.z) / 40);
+entities.treats.onUse = (_d, t, at) => {
+  const k = nearness(at);
+  if (t === 'squeaky') sfx.squeak(k);
+  if (t === 'stare') sfx.stare(k);
+  if (t === 'sausage') sfx.munch(k);
+  if (t === 'rolled') sfx.squelch(k);
+  hud.floatText({ squeaky: 'SQUEAK!', stare: 'STAY.', sausage: 'NOM!', rolled: 'POOEY!' }[t], at, stage.camera, `woof ${t}`);
+};
+entities.treats.onSqueak = (at) => sfx.squeak(nearness(at) * 0.55);
 // The agility course: a rising chime per piece, your time at the end.
 fieldView.agilityEvents.onStep = (step, of, at) => {
   sfx.agility(step, of);
@@ -291,8 +312,9 @@ function homeFrame(pub: PublicView, now: number, dt: number): void {
   entities.perch = scene === 'dog' ? PERCH : 0;
   if (scene === 'dog') {
     panels.creator.tick(dt);
-    if (!noLoop) stand.aim(stage, look, free, dt, cut);
-    entities.sync(stand.view(pub, you, look, panels.creator.turn, panels.creator.pats), you, null, dt, now / 1000);
+    const shown = panels.creator.wearing(look);
+    if (!noLoop) stand.aim(stage, shown, free, dt, cut);
+    entities.sync(stand.view(pub, you, shown, panels.creator.turn, panels.creator.pats), you, null, dt, now / 1000);
   } else {
     if (!noLoop) driveCam.title(stage, (x, z) => groundAt(VALLEY, x, z), trackAt(VALLEY.drive!, walk.z), walk.z, now / 1000);
     entities.sync(walk.pub, you, null, dt, now / 1000);
@@ -375,15 +397,17 @@ function frame(now: number) {
     if (!havePrediction) [predicted.x, predicted.z, predicted.rot, havePrediction] = [me.x, me.z, me.rot, true];
     const len = Math.hypot(input.dx, input.dz);
     const canMove = !me.spectator && !me.frozen && (pub.phase === 'playing' || pub.phase === 'lobby');
-    const sprinting = input.sprint && !input.crouch && net.me.stamina > 0 && !net.me.winded;
+    const boots = me.perks.includes('boots');
+    const fed = me.fx === 'sausage';
+    const sprinting = input.sprint && !input.crouch && (fed || (net.me.stamina > 0 && !net.me.winded));
     if (net.me.winded) {
       input.puffed();
       if (!puffed) hud.floatText('puff puff', new THREE.Vector3(predicted.x, 0.4, predicted.z), stage.camera, 'puffed');
     }
     puffed = net.me.winded;
     if (canMove && len > 0.1) {
-      const ground = (inMud(field, predicted.x, predicted.z) ? HAZARD.mudSlow : inWater(field, predicted.x, predicted.z) ? HAZARD.wadeSlow : 1) * (nearLowFence(field, predicted.x, predicted.z) < DOG.hopWithin * (sprinting ? 1.5 : 1) ? (sprinting ? DOG.hopSlowSprint : DOG.hopSlow) : 1);
-      const speed = (input.crouch ? DOG.crouch : sprinting ? DOG.sprint : DOG.walk) * ground;
+      const ground = (boots ? 1 : inMud(field, predicted.x, predicted.z) ? HAZARD.mudSlow : inWater(field, predicted.x, predicted.z) ? HAZARD.wadeSlow : 1) * (nearLowFence(field, predicted.x, predicted.z) < DOG.hopWithin * (sprinting ? 1.5 : 1) ? (sprinting ? DOG.hopSlowSprint : DOG.hopSlow) : 1);
+      const speed = (input.crouch ? DOG.crouch : sprinting ? DOG.sprint * (fed ? TRICK.sausageSpeed : 1) : DOG.walk) * ground;
       const k = Math.min(1, len);
       const from = { x: predicted.x, z: predicted.z };
       predicted.x += (input.dx / len) * speed * k * dt;
@@ -393,7 +417,7 @@ function frame(now: number) {
       if (sprinting) fitness.ran(Math.hypot(predicted.x - from.x, predicted.z - from.z));
       idleFor = 0;
     } else idleFor += dt;
-    const flow = pub.phase === 'playing' ? currentAt(field, predicted.x, predicted.z) : null;
+    const flow = pub.phase === 'playing' && !boots ? currentAt(field, predicted.x, predicted.z) : null;
     if (flow) [predicted.x, predicted.z] = [predicted.x + flow.x * RIVER.dog * dt, predicted.z + flow.z * RIVER.dog * dt];
     const err = Math.hypot(predicted.x - me.x, predicted.z - me.z);
     const pull = err > 2.5 || !canMove ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 4);
@@ -536,8 +560,8 @@ w.__dogOnScreen = (id: string) => {
 };
 
 /** Art review: every breed (or these) on one sheet, as a picture. scripts/dog-sheet.cjs saves it. */
-w.__dogsheet = (list: string[] | null, angle = 0.75, pose = 'walk', coats: string[] | null = null) => {
-  const all = (list ?? [...BREEDS]).flatMap((breed) => (coats ?? [DEFAULT_COAT[breed as Look['breed']]]).map((coat) => ({ breed, coat })));
+w.__dogsheet = (list: string[] | null, angle = 0.75, pose = 'walk', coats: string[] | null = null, wears: Wear[] | null = null) => {
+  const all = (list ?? [...BREEDS]).flatMap((breed) => (coats ?? [DEFAULT_COAT[breed as Look['breed']]]).flatMap((coat) => (wears ?? [undefined]).map((wear) => ({ breed, coat, wear }))));
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#d5e3b6');
   const sun = new THREE.DirectionalLight('#fff0d0', 3);
@@ -545,8 +569,8 @@ w.__dogsheet = (list: string[] | null, angle = 0.75, pose = 'walk', coats: strin
   scene.add(new THREE.HemisphereLight('#f2f6ff', '#a9b981', 2), sun);
   const cols = Math.min(all.length, all.length > 9 ? 6 : all.length > 4 ? 3 : all.length);
   const rows = Math.ceil(all.length / cols);
-  all.forEach(({ breed, coat }, i) => {
-    const rig = dogMesh({ name: breed, breed: breed as Look['breed'], coat, collar: COLLARS[i % COLLARS.length], eyes: ['collie', 'husky', 'aussie'].includes(breed) ? 'blue' : 'brown' });
+  all.forEach(({ breed, coat, wear }, i) => {
+    const rig = dogMesh({ name: breed, breed: breed as Look['breed'], coat, collar: COLLARS[i % COLLARS.length], eyes: ['collie', 'husky', 'aussie'].includes(breed) ? 'blue' : 'brown', wear });
     rig.root.position.set((i % cols) * 1.5, -Math.floor(i / cols) * 1.45, 0);
     rig.root.rotation.y = angle;
     strike(rig, posesFor(rig.frame)[pose]);

@@ -30,6 +30,9 @@ export class Sculpt {
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
+  get empty(): boolean {
+    return !this.pos.length;
+  }
 
   private tri(p: V[], n: V[], c: string): void {
     const k = rgb(c);

@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { COATS, EYES } from '../shared/looks';
 import type { Look } from '../shared/protocol';
+import { dress } from './dogs/wear';
 import { at, blobShadow, group, mesh, type DogRig } from './models';
 
 export function chickenMesh(look: Look): DogRig {
@@ -89,5 +90,12 @@ export function chickenMesh(look: Look): DogRig {
   rig.add(back, front);
   rig.position.y = hip;
   root.add(blobShadow(0.24 * plump));
-  return { root, rig, front, back, head, tail, legs, ears: [], hip, leg: legLen, wings };
+  const made: DogRig = { root, rig, front, back, head, tail, legs, ears: [], hip, leg: legLen, wings };
+  const ring = (z: number, r: number, y = 0) => ({ z, y, w: r * plump, up: r * plump, dn: r * plump });
+  dress(made, {
+    top: 0.062, topZ: 0, hw: 0.088, eye: { x: 0.07, y: 0.02, z: 0.03, r: 0.018 }, nose: { y: -0.004, z: 0.135, r: 0.015 }, lip: { y: -0.02, z: 0.1, w: 0.03 },
+    neck: { y: 0.13, z: 0.15, w: 0.105, up: 0.095, dn: 0.13, a: 0.95 },
+    front: [ring(0, 0.19), ring(0.06, 0.185), ring(0.13, 0.18), ring(0.2, 0.16), ring(0.27, 0.1, 0.01)], back: [ring(-0.24, 0.09, 0.02), ring(-0.16, 0.17, 0.02), ring(-0.06, 0.195, 0.02), ring(0, 0.19)], puff: 1.03,
+  }, look);
+  return made;
 }

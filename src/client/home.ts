@@ -5,6 +5,7 @@
 import { COURSES, DRIVES, penWalls, type FieldDef } from '../shared/field';
 import type { Look } from '../shared/protocol';
 import { CAST } from '../shared/valley';
+import { boneIcon } from './icons';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -19,6 +20,9 @@ export interface HomeState {
   offer: string | null;
   /** Gates got through on your best run of The Drove. */
   best: number;
+  /** What you've got to spend, and whether you've still to look in the wardrobe. */
+  bones: number;
+  fresh: boolean;
 }
 
 const ICON = {
@@ -36,7 +40,7 @@ export function homeHtml(s: HomeState): string {
     arm('main', 'drive', '', 'The Long Drive', wait ? `${esc(s.hostName)} sets off` : s.best ? `Co-op, five roads. Furthest: ${s.best} gate${s.best > 1 ? 's' : ''}` : 'Co-op. Five roads, one never ends'),
     arm('', 'sheet', 'play', 'Trials', `co-op, ${trials} courses`),
     arm('', 'sheet', 'versus', 'Versus', 'two teams'),
-    arm('dog', 'sheet', 'dog', s.look.breed === 'chicken' ? 'My chicken' : 'My dog', `<i style="background:${esc(s.look.collar)}"></i>${esc(s.look.name)}`),
+    arm('dog', 'sheet', 'dog', s.look.breed === 'chicken' ? 'My chicken' : 'My dog', `<i style="background:${esc(s.look.collar)}"></i><q>${esc(s.look.name)}</q><u>${boneIcon}${s.bones}</u>${s.fresh ? '<em>New</em>' : ''}`),
     arm('path', 'meadow', '', 'The meadow', 'run about'),
   ].join('');
   const offer = s.offer ? `<div class="rejoin-offer"><span>${esc(s.offer)}</span><button class="chip on" data-act="rejoin">Rejoin</button><button class="link" data-act="norejoin" aria-label="No thanks">&times;</button></div>` : '';

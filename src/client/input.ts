@@ -1,8 +1,8 @@
 /**
  * Input: keyboard on desktop, a thumbstick and three buttons on phones.
  * Keyboard: WASD or arrows to move, Shift to sprint, Space (or C) to sneak (stop to lie down), E (or
- * B, or Enter) to bark, M for sound, Esc for the menu.
- * Touch: drag anywhere (not on a button or panel) to steer; BARK; SNEAK is a switch; SPRINT works
+ * B, or Enter) to bark, F to use a treat, M for sound, Esc for the menu.
+ * Touch: drag anywhere (not on a button or panel) to steer; BARK; a treat when you're holding one; SNEAK is a switch; SPRINT works
  * held down, or tapped to run until you tap again, let go of the stick or run out of breath.
  */
 import { RING } from './stamina';
@@ -22,6 +22,8 @@ export class Input {
   sprint = false;
   crouch = false;
   onBark = () => {};
+  /** Use the treat you're holding. */
+  onTreat = () => {};
   onEscape = () => {};
   onMute = () => {};
   /** A quick tap on the field (no drag), at these screen coordinates: pets a dog in the lobby. */
@@ -58,6 +60,7 @@ export class Input {
       const k = e.key.toLowerCase();
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
       if (!e.repeat && (k === 'e' || k === 'b' || k === 'enter')) this.onBark();
+      if (!e.repeat && (k === 'f' || k === 'q')) this.onTreat();
       if (!e.repeat && k === 'm') this.onMute();
       this.keys.add(k);
       this.update();
@@ -200,6 +203,7 @@ export class Input {
       if (up) for (const ev of ['pointerup', 'pointerleave'] as const) el.addEventListener(ev, (e) => e.pointerType !== 'touch' && up());
     };
     press(btn('.bark'), () => this.onBark());
+    press(btn('.treat'), () => this.onTreat());
     press(btn('.sneak'), () => {
       this.touchCrouch = !this.touchCrouch;
       this.run.lock = false;

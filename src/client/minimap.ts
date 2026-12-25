@@ -24,6 +24,7 @@ export class Minimap {
     this.canvas.hidden = !show;
     if (!show || now - this.at < 120) return;
     this.at = now;
+    const keen = !!pub.dogs.find((d) => d.id === you)?.perks.includes('nose');
     // Smaller on a short screen (a phone held sideways) so it doesn't take a third of the height.
     const W0 = innerHeight < 500 && innerWidth > innerHeight ? 104 : 150;
     // The valley is long and thin: fit its height instead.
@@ -36,6 +37,8 @@ export class Minimap {
       [this.canvas.width, this.canvas.height] = [W * dpr, H * dpr];
       this.canvas.style.width = `${W}px`;
       this.canvas.style.height = `${H}px`;
+      // Your powerups line up beside it (hud.ts).
+      for (const [k, v] of [['w', W], ['h', H]] as const) document.body.style.setProperty(`--map-${k}`, `${v}px`);
     }
     const c = this.ctx;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -182,12 +185,25 @@ export class Minimap {
     }
     c.fillStyle = '#e2571f';
     for (const q of pub.foxes ?? []) {
-      if (q.mood === 'hide' || hid(q)) continue;
+      // Lying low: only a keen nose knows.
+      if (q.mood === 'hide' && !keen) continue;
+      if (q.mood !== 'hide' && hid(q)) continue;
+      c.globalAlpha = q.mood === 'hide' ? 0.75 : 1;
       c.beginPath();
       c.moveTo(X(q.x), Z(q.z) - 3.6);
       c.lineTo(X(q.x) + 3.4, Z(q.z) + 2.6);
       c.lineTo(X(q.x) - 3.4, Z(q.z) + 2.6);
       c.fill();
+    }
+    c.globalAlpha = 1;
+    // The picnic: a little red and white square.
+    const b = pub.basket ? f.drive?.basket : undefined;
+    if (b) {
+      c.fillStyle = '#d8443c';
+      c.strokeStyle = '#fff6e4';
+      c.lineWidth = 1.4;
+      c.fillRect(X(b.x) - 3, Z(b.z) - 3, 6, 6);
+      c.strokeRect(X(b.x) - 3, Z(b.z) - 3, 6, 6);
     }
     for (const d of pub.dogs) {
       if (d.spectator) continue;

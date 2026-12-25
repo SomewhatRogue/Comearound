@@ -9,6 +9,7 @@ import { blobShadow, group, mat, type DogRig } from '../models';
 import { BUILD, type Build, type DogBreed } from './breeds';
 import { markings, type Markings } from './paint';
 import { Sculpt, mix, mixRing, type Ring } from './sculpt';
+import { dress } from './wear';
 
 const DOWN = -Math.PI / 2;
 const PINK = '#e88f92';
@@ -55,7 +56,16 @@ export function sculptDog(look: Look): DogRig {
 
   rig.scale.setScalar(b.scale);
   rig.position.y = hip * b.scale;
-  return { root, rig, front, back, head, tail, legs, ears, hip: hip * b.scale, leg: b.leg, frame: { leg: b.leg, drop, hip, fz: b.half * 0.86, bz: b.half * 0.9, rumpZ: b.half * 1.2, rumpDeep: b.rump[2] * (b.fur === 'shag' ? 1.25 : 0.96), chestDeep: b.chest[2] * (b.fur === 'shag' ? 1.1 : 0.98), hangs: ['plume', 'bushy', 'sabre', 'otter', 'whip'].includes(b.tail) } };
+  const made: DogRig = { root, rig, front, back, head, tail, legs, ears, hip: hip * b.scale, leg: b.leg, frame: { leg: b.leg, drop, hip, fz: b.half * 0.86, bz: b.half * 0.9, rumpZ: b.half * 1.2, rumpDeep: b.rump[2] * (b.fur === 'shag' ? 1.25 : 0.96), chestDeep: b.chest[2] * (b.fur === 'shag' ? 1.1 : 0.98), hangs: ['plume', 'bushy', 'sabre', 'otter', 'whip'].includes(b.tail) } };
+  const [sl, mw, mh] = b.snout;
+  dress(made, {
+    top: b.fur === 'curly' ? 0.186 : b.fur === 'shag' ? 0.15 : 0.118 * b.hh + 0.008, topZ: b.fur === 'shag' ? 0.02 : 0.008, hw: b.hw,
+    eye: { x: b.hw * 0.53, y: 0.027, z: 0.112, r: b.eye },
+    nose: { y: -0.034 + mh * 0.42, z: 0.146 + sl + (sl < 0.05 ? 0.02 : 0.03), r: Math.max(0.024, mw * 0.42) },
+    lip: { y: -0.034 - mh * 0.02, z: 0.146 + sl + (sl < 0.05 ? 0.024 : 0.026), w: mw * 0.8 },
+    neck: top.collar, front: top.front, back: top.back, puff: b.fur === 'shag' ? 1.22 : b.fur === 'curly' ? 1.3 : b.fur === 'plush' ? 1.08 : 1.03,
+  }, look);
+  return made;
 }
 
 const ring = (z: number, [w, up, dn]: [number, number, number], y = 0, a = 0): Ring => ({ z, y, w, up, dn, a });
@@ -64,7 +74,7 @@ const ring = (z: number, [w, up, dn]: [number, number, number], y = 0, a = 0): R
 const finer = (r: Ring[]): Ring[] => r.flatMap((q, i) => (i ? [mixRing(r[i - 1], q, 0.5), q] : [q]));
 
 /** Both halves of the body, and the collar. Returns where the head sits. */
-function torso(front: THREE.Group, back: THREE.Group, b: Build, m: Markings, collar: string, spots: string | null, fine: boolean): { y: number; z: number } {
+function torso(front: THREE.Group, back: THREE.Group, b: Build, m: Markings, collar: string, spots: string | null, fine: boolean): { y: number; z: number; collar: Ring; front: Ring[]; back: Ring[] } {
   const { chest, loin, rump, half } = b;
   const long = b.fur === 'long';
   const puff = b.fur === 'plush' ? 1.12 : long ? 1.08 : b.fur === 'shag' ? 1.05 : b.fur === 'curly' ? 1.18 : 1;
@@ -120,7 +130,7 @@ function torso(front: THREE.Group, back: THREE.Group, b: Build, m: Markings, col
   if (b.fur === 'curly') s.ball(0, 0.02, half * 0.72, chest[0] * 1.32, chest[1] * 1.3, half * 0.85, m.front, 12);
   front.add(s.mesh());
   back.add(r.mesh());
-  return { y: y + Math.sin(tilt) * 0.035, z: z + Math.cos(tilt) * 0.035 };
+  return { y: y + Math.sin(tilt) * 0.035, z: z + Math.cos(tilt) * 0.035, collar: at, front: rings, back: rear };
 }
 
 /** A sheepdog's coat: overlapping rows of locks down each side. */

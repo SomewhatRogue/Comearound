@@ -7,7 +7,9 @@ const path = require('path');
   p.on('pageerror', (e) => console.log('PAGEERROR', e.message.slice(0, 400)));
   await p.goto('file://' + path.resolve('dist-solo/index.html') + '?lowfx&norender');
   await p.waitForFunction(() => window.__dogsheet, null, { timeout: 60000 });
-  const url = await p.evaluate(([list, angle, pose, coats]) => window.__dogsheet(list, angle, pose, coats), [process.env.BREEDS ? process.env.BREEDS.split(',') : null, Number(process.env.ANGLE ?? 0.75), process.env.POSE || 'walk', process.env.COATS ? process.env.COATS.split(',') : null]);
+  const url = await p.evaluate(([list, angle, pose, coats, wears]) => window.__dogsheet(list, angle, pose, coats, wears), [process.env.BREEDS ? process.env.BREEDS.split(',') : null, Number(process.env.ANGLE ?? 0.75), process.env.POSE || 'walk', process.env.COATS ? process.env.COATS.split(',') : null,
+    // WEAR='hat:straw+face:specs,neck:scarf': one dog for each.
+    process.env.WEAR ? process.env.WEAR.split(',').map((w) => Object.fromEntries(w.split('+').map((x) => x.split(':')))) : null]);
   require('fs').writeFileSync(process.env.OUT || 'shots/dogs.png', Buffer.from(url.split(',')[1], 'base64'));
   await b.close();
 })();

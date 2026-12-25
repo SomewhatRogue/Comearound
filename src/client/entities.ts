@@ -20,6 +20,9 @@ import { dogMesh, sheepMesh, type DogRig, type SheepRig } from './models';
 import { mudCoat, showMud, type MudCoat } from './mud';
 import { MOOD, STRAY_ID, castOf } from '../shared/valley';
 import { Foxes } from './foxview';
+import { CAPE_REST } from './dogs/wear';
+import { Trails } from './trails';
+import { TreatView } from './treatview';
 import { castRig, castSay, type CastRig } from './valley/castrig';
 import { TEAM_COLORS, label, type Stage } from './scene';
 
@@ -46,6 +49,8 @@ export class Entities {
   private calmGeo = new THREE.RingGeometry(DOG.calmRadius - 0.15, DOG.calmRadius, 40);
   private ringGeo = new THREE.RingGeometry(0.85, 1, 40);
   private hearts: Hearts;
+  readonly trails: Trails;
+  readonly treats: TreatView;
   private foxes: Foxes;
   /** Smoothed render positions, for the HUD (pops) and sounds. */
   readonly pos = new Map<string, THREE.Vector3>();
@@ -90,6 +95,8 @@ export class Entities {
   constructor(private stage: Stage) {
     this.hearts = new Hearts();
     this.foxes = new Foxes(stage.scene);
+    this.trails = new Trails(stage.scene);
+    this.treats = new TreatView(stage.scene, this.trails, (x, z, max, c) => this.ring(x, z, max, c));
   }
   /** Each dog's size and bark pitch (set by main.ts from the breed), for hearts and yips. */
   sizeOf: (breed: string) => number = () => 1;
@@ -105,6 +112,8 @@ export class Entities {
     this.syncSheep(pub, dt, k, time, predicted);
     this.syncGoat(pub, dt, k, time);
     this.foxes.sync(pub.foxes, `${pub.fieldId}:${pub.fieldIdx}`, this.field, dt, k);
+    this.treats.sync(pub, this.field, this.pos, (id) => this.dogs.get(id)?.speed ?? 0, dt, time);
+    this.trails.tick(dt, this.stage.camera);
     this.hearts.tick(dt);
     // Expanding rings for barks and bleats.
     for (const r of this.rings) {
@@ -247,6 +256,13 @@ export class Entities {
         if (moving) r.head.position.z = 0.16 + Math.sin(v.phase * 2) * 0.035;
       }
       showMud(v.mud, d.mud ?? 0);
+      // Clothes with a mind of their own: a cape streams out behind, wings buzz.
+      const rush = Math.min(1, v.speed / 8);
+      for (const f of r.flutter ?? []) {
+        if (f.kind === 'cape') f.o.rotation.x += (CAPE_REST + rush * 0.52 + Math.sin(time * 11 + v.phase * 0.2) * 0.07 * rush - f.o.rotation.x) * Math.min(1, dt * 7);
+        else f.o.rotation.z = f.side * (jump.phase !== 'none' || rush > 0.2 || waiting ? Math.sin(time * (rush > 0.2 ? 60 : 22)) * 0.32 : 0.05);
+      }
+      if (d.look.wear?.trail) this.trails.follow(d.id, d.look.wear.trail, root.position, v.facing, v.speed, v.size, this.perch > 0, heightAt(this.field, root.position.x, root.position.z) + v.lift, dt, time);
 
       // Teaching aids: the eye cone (crouched) and the calm ring (lying down).
       const isYou = d.id === you;
@@ -270,7 +286,9 @@ export class Entities {
   private addDog(d: DogPub, key: string, you: string, versus: boolean): DogView {
     const rig = dogMesh(d.look);
     const tag = label(d.look.name, `name-tag${d.id === you ? ' you' : ''}${versus ? ` team${d.team}` : ''}`);
-    tag.position.y = 1.35;
+    // Up out of the way of a hat.
+    const hat = d.look.wear?.hat;
+    tag.position.y = !hat ? 1.35 : hat === 'wizard' || hat === 'party' ? 2 : 1.75;
     // The name tag wears your collar colour too (versus tags wear the team colour instead).
     if (!versus) tag.element.style.borderColor = d.look.collar;
     rig.root.add(tag);

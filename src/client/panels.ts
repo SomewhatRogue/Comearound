@@ -5,10 +5,12 @@
  */
 import { COURSES, DRIVES, fieldById, type CourseId } from '../shared/field';
 import { DEFAULT_COAT, type Breed } from '../shared/looks';
+import { Bones } from './bones';
 import { Creator } from './creator';
 import { homeHtml, homeLine } from './home';
 import { homePack, hydrate, packLine } from './pack';
 import { botsPick, driveSheet, friendsSheet, trialsSheet, versusSheet, type PlayState, type Sheet } from './hub';
+import { REST_SEC } from '../server/round';
 import type { ClientMsg, FieldScore, Look, Mode, PrivateView, PublicView } from '../shared/protocol';
 import { TEAM_NAMES } from './scene';
 /** Extra lobby lines from whichever online layer is running (friends on the page, or an online room). */
@@ -17,6 +19,7 @@ import { sfx } from './sfx';
 import { bark } from './sounds';
 import { castList } from './valley/hud';
 import { driveResults, gatesOf, restCard } from './valley/routes';
+import type { Treat } from '../shared/treats';
 import { SCORE } from '../shared/tuning';
 /** Whether sound and music are on, for the menu (main.ts fills these in). */
 export const audioState = { sound: () => true, music: () => true };
@@ -28,6 +31,7 @@ const store = {
 };
 
 /** Where this browser keeps its best on a course: points, or for The Drove, gates. */
+const SEEN = 'cb-wardrobe-seen';
 const bestKey = (c: CourseId) => (c === 'gentle' ? 'tac-best-trials' : `tac-best-${c}`);
 
 export class Panels {
@@ -42,7 +46,7 @@ export class Panels {
   /** The dog creator (how far you've turned your dog, pats). */
   /** The stamina line on the My dog page (stamina.ts). */
   fitness: () => string = () => '';
-  readonly creator = new Creator((l) => this.setLook(l), () => this.fitness());
+  readonly creator: Creator;
   /** Bot dogs fill the empty spots (the host's choice, remembered in this browser). */
   private bots = store.get('tac-bots') !== '0';
   private bests = Object.fromEntries((Object.keys(COURSES) as CourseId[]).map((c) => [c, Number(store.get(bestKey(c)) ?? 0) || 0])) as Record<CourseId, number>;
@@ -50,9 +54,12 @@ export class Panels {
   private route: CourseId = DRIVES.find((d) => d === store.get('tac-route')) ?? 'drive';
   private best = 0;
   private newBest = false;
+  private card = '';
   private savedRun = '';
 
-  constructor(private send: (m: ClientMsg) => void, private look: Look, private saveLook: (l: Look) => void, private room: string, private solo = false, private party: LobbyExtra | null = null) {
+  constructor(private send: (m: ClientMsg) => void, private look: Look, private saveLook: (l: Look) => void, private room: string, private solo = false, private party: LobbyExtra | null = null, readonly bones = new Bones()) {
+    this.creator = new Creator((l) => this.setLook(l), () => this.fitness(), bones);
+    this.creator.onWardrobe = () => store.set(SEEN, '1');
     document.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
       if (!el) return;
@@ -106,6 +113,10 @@ export class Panels {
       // A preview, so you can hear the chonky boi squeak.
       bark(this.look, 0.7);
     }
+    if (act === 'wear') this.creator.pick(v);
+    if (act === 'buy') this.creator.buy();
+    if (act === 'putback') this.creator.putBack();
+    if (act === 'pick') this.send({ t: 'pick', v: v as Treat });
     if (act === 'sheet') this.open(v ? (this.sheet === v ? null : (v as Sheet)) : null);
     if (act === 'course') [this.course, this.keys.lobby] = [v as CourseId, ''];
     if (act === 'bots') {
@@ -168,6 +179,7 @@ export class Panels {
   }
 
   render(pub: PublicView, me: PrivateView): void {
+    this.bones.watch(pub, me);
     const lobby = document.getElementById('lobby')!;
     // Back from a run, you're at the signpost again.
     if (pub.phase !== 'lobby') [this.home, this.sheet] = [true, null];
@@ -178,11 +190,11 @@ export class Panels {
 
     const post = document.getElementById('home')!;
     const offer = home ? this.party?.rejoinOffer?.() ?? null : null;
-    const hk = home ? JSON.stringify([this.look, pub.dogs.filter((d) => !d.bot).map((d) => [d.id, d.look, d.connected]), host, pub.hostId, offer]) : 'off';
+    const hk = home ? JSON.stringify([this.look, pub.dogs.filter((d) => !d.bot).map((d) => [d.id, d.look, d.connected]), host, pub.hostId, offer, this.bones.n, store.get(SEEN)]) : 'off';
     if (hk !== this.keys.home) {
       const was = this.keys.home;
       this.keys.home = hk;
-      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me), offer, best: this.bests.drove }) : '';
+      post.innerHTML = home ? homeHtml({ look: this.look, host, hostName: pub.dogs.find((d) => d.id === pub.hostId)?.look.name ?? 'The host', pack: homePack(pub, me), offer, best: this.bests.drove, bones: this.bones.n, fresh: store.get(SEEN) !== '1' }) : '';
       hydrate(post);
       post.hidden = !home;
       // The arms swing out when you arrive, not every time something on them changes.
@@ -230,10 +242,15 @@ export class Panels {
     }
     this.recordBest(pub);
     const modal = document.getElementById('modal')!;
-    const mk = JSON.stringify([pub.phase, this.menuOpen, pub.fieldIdx, pub.fieldScores.length, pub.hostId === me.you, this.newBest, this.bots, pub.dogs.filter((d) => d.bot).length, pub.dogs.filter((d) => !d.bot && d.connected).length]);
+    const mk = JSON.stringify([pub.phase, this.menuOpen, pub.fieldIdx, pub.fieldScores.length, pub.hostId === me.you, this.newBest, this.bots, pub.dogs.filter((d) => d.bot).length, pub.dogs.filter((d) => !d.bot && d.connected).length, this.bones.last, this.bones.fresh.length, me.offer, me.took, me.offer && pub.dogs.map((d) => d.picked)]);
+    if (me.offer) modal.style.setProperty('--left', String(Math.max(0, pub.timeLeft - 1) / REST_SEC));
     if (mk !== this.keys.modal) {
       this.keys.modal = mk;
-      const html = this.menuOpen ? menuHtml(pub, me, this.canBots) : pub.phase === 'fieldEnd' ? fieldCard(pub, me) : pub.phase === 'results' ? this.resultsHtml(pub, me) : '';
+      // The same card with something new on it doesn't jump up again.
+      const card = `${pub.phase}${pub.fieldIdx}${this.menuOpen}`;
+      modal.classList.toggle('still', card === this.card);
+      this.card = card;
+      const html = this.menuOpen ? menuHtml(pub, me, this.canBots) : pub.phase === 'fieldEnd' ? fieldCard(pub, me, this.bones) : pub.phase === 'results' ? this.resultsHtml(pub, me) : '';
       modal.innerHTML = html;
       modal.classList.toggle('hidden', !html);
       modal.classList.toggle('glance', pub.phase === 'fieldEnd' && !this.menuOpen);
@@ -269,9 +286,10 @@ export class Panels {
 
   private resultsHtml(pub: PublicView, me: PrivateView): string {
     const host = pub.hostId === me.you;
-    const again = host
+    const pay = `<p class="paid">${this.bones.earnedHtml(true)}</p>${this.bones.freshHtml()}`;
+    const again = pay + (host
       ? `${this.canBots ? botsPick(pub, pub.mode, this.bots) : ''}<div class="row"><button class="big" data-act="again" data-v="${pub.mode === 'versus' ? 'versus' : pub.course}">Play again</button><button class="big alt" data-act="lobby">Main menu</button></div>`
-      : '<p class="quiet">The host picks what happens next.</p>';
+      : '<p class="quiet">The host picks what happens next.</p>');
     if (pub.mode === 'versus') {
       const [a, b] = [runTotal(pub.fieldScores, 0), runTotal(pub.fieldScores, 1)];
       const wins = [0, 1].map((t) => pub.fieldScores.filter((f) => f[t].score > f[1 - t].score).length);
@@ -307,11 +325,11 @@ function runTotal(fs: FieldScore[][], team: 0 | 1 | null): number {
 }
 
 /** After each field: the tally, row by row. */
-function fieldCard(pub: PublicView, me: PrivateView): string {
+function fieldCard(pub: PublicView, me: PrivateView, bones: Bones): string {
   const f = pub.fieldScores[pub.fieldScores.length - 1];
   if (!f) return '';
   const field = fieldById(pub.fieldId);
-  if (pub.course === 'drove' && pub.mode === 'trials') return restCard(pub);
+  if (pub.course === 'drove' && pub.mode === 'trials') return restCard(pub, me, bones.earnedHtml() + bones.freshHtml());
   const next = field.drive ? '<p class="quiet">Now for the roll call...</p>' : pub.fieldIdx + 1 < pub.fieldCount ? `<p class="quiet">Next field in a moment...</p>` : '<p class="quiet">Final scores in a moment...</p>';
   const col = (s: FieldScore) => {
     const rows = [
@@ -329,7 +347,7 @@ function fieldCard(pub: PublicView, me: PrivateView): string {
   };
   const mine = pub.dogs.find((d) => d.id === me.you)?.team ?? 0;
   const title = pub.mode === 'versus' ? (f[0].score === f[1].score ? 'Dead even!' : `${TEAM_NAMES[f[0].score > f[1].score ? 0 : 1]} takes the field${(f[0].score > f[1].score ? 0 : 1) === mine ? '!' : ''}`) : f[0].penned === f[0].total ? 'All in. Good dogs!' : `${f[0].penned} of ${f[0].total} in`;
-  return `<div class="sheet card-end"><h4>${esc(field.name)}${field.drive ? '' : ` &middot; field ${pub.fieldIdx + 1} of ${pub.fieldCount}`}</h4><h2>${title}</h2><div class="tallies">${f.map(col).join('')}</div>${next}</div>`;
+  return `<div class="sheet card-end"><h4>${esc(field.name)}${field.drive ? '' : ` &middot; field ${pub.fieldIdx + 1} of ${pub.fieldCount}`}</h4><h2>${title}</h2><div class="tallies">${f.map(col).join('')}</div>${bones.earnedHtml()}${bones.freshHtml()}${next}</div>`;
 }
 
 function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
@@ -350,8 +368,10 @@ function menuHtml(pub: PublicView, me: PrivateView, canBots: boolean): string {
     <li><b>Calm herding pays.</b> A settled flock, soft feet (little sprinting, plenty of stalking and the eye) and few barks earn up to 500 points a field, as much as racing the clock.</li>
     <li><b>Low fences:</b> the sheep have to go round, but a dog just hops over. Handy for getting behind a flock.</li>
     <li><b>The goat</b> wanders, bleats and scatters sheep. It only gives way to a dog giving it the eye. Pen it for a bonus.</li>
+    <li><b>Treats:</b> between legs of The Drove everyone picks one. Powerups last the run; the rest have a button (or <b>F</b>). There's a picnic basket hidden on every road, too.</li>
+    <li><b>Bones:</b> every field you finish earns some. Spend them in the wardrobe, under My dog.</li>
     <li><b>Versus:</b> blue sheep go in the blue pen, orange in the orange pen. Pen yours, or herd the goat over to their side and let it bleat.</li>
-    <li><b>Keys:</b> WASD or arrows move, Shift sprints, Space sneaks, E barks, M mutes, Esc for this menu.</li>
+    <li><b>Keys:</b> WASD or arrows move, Shift sprints, Space sneaks, E barks, F uses a treat, M mutes, Esc for this menu.</li>
   </ol><button class="chip" data-act="coach">Show me the tips again as I play</button></div>`;
 }
 

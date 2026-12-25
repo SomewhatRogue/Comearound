@@ -11,6 +11,7 @@ import type { Look } from '../shared/protocol';
 import { chickenMesh } from './chicken';
 import { BUILD } from './dogs/breeds';
 import type { Frame } from './dogs/pose';
+import type { Flutter } from './dogs/wear';
 import { sculptDog } from './dogs/dog';
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
@@ -68,6 +69,8 @@ export interface DogRig {
   leg: number;
   /** Its proportions, for fitting poses to it (dogs/pose.ts). */
   frame?: Frame;
+  /** Clothes that move by themselves (dogs/wear.ts). */
+  flutter?: Flutter[];
   /** The chicken's wings (flap when it runs, jumps or bawks). */
   wings?: THREE.Object3D[];
 }

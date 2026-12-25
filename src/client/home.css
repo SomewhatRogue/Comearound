@@ -134,6 +134,9 @@ body[data-sheet]:not([data-sheet=""]) #home::before { opacity: 0; }
 #creator header p { text-wrap: balance; margin: 8px 0 0; font-size: 16px; font-weight: 500; text-shadow: 0 1px 2px #000a, 0 0 12px #0008; }
 .fit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 9px; margin-top: 7px; font-size: 14px; } .fit b { font-weight: 600; } .fit i { display: flex; gap: 3px; } .fit u { width: 9px; height: 9px; border-radius: 50%; background: #ffffff66; box-shadow: 0 1px 2px #0006; } .fit u.on { background: #b9e07a; }
 .wardrobe { position: absolute; pointer-events: auto; background: var(--paper); box-shadow: 0 -8px 30px #1a2a1a40; display: flex; flex-direction: column; min-width: 0; animation: rise 0.3s cubic-bezier(.3,1.3,.5,1); }
+.pages { display: flex; align-items: center; gap: 4px; padding: 11px 16px 1px; }
+.pages button { border: 0; background: none; font-size: 19px; font-weight: 600; color: var(--ink-soft); padding: 3px 11px; border-radius: 99px; } .pages button[aria-pressed="true"] { background: #e3ecce; color: var(--ink); } .pages button:first-child { margin-left: -8px; }
+.purse { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 18px; } .purse b { font-weight: 600; font-variant-numeric: tabular-nums; } .purse .bone { width: 30px; height: 21px; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1.5px solid var(--line); }
 .tabs button { border: 0; background: none; padding: 13px 2px 11px; font-size: 15px; font-weight: 500; color: var(--ink-soft); position: relative; }
 .tabs [aria-selected="true"] { color: var(--ink); font-weight: 600; } .tabs [aria-selected="true"]::after { content: ''; position: absolute; left: 14%; right: 14%; bottom: -1.5px; height: 4px; border-radius: 4px 4px 0 0; background: var(--hedge); }
@@ -151,6 +154,16 @@ body[data-sheet]:not([data-sheet=""]) #home::before { opacity: 0; }
 .strap { position: relative; width: 46px; height: 46px; border-radius: 50%; border: 10px solid var(--c); box-shadow: inset 0 0 0 1px #0002, 0 1px 2px #0004; margin: 3px 0 5px; }
 .strap::after { content: ''; position: absolute; left: 50%; bottom: -17px; width: 13px; height: 13px; border-radius: 50%; translate: -50% 0; background: radial-gradient(circle at 40% 35%, #ffe08a, #d49a20); box-shadow: 0 1px 1px #0005; }
 .card[aria-pressed="true"] .strap { outline: 3.5px solid var(--hedge); outline-offset: 3px; }
+.card em { display: flex; align-items: center; justify-content: center; gap: 4px; font-style: normal; font-size: 13px; font-weight: 600; color: var(--ink); margin-top: 3px; } .card em .bone { width: 21px; height: 15px; padding: 0; background: none; box-shadow: none; border-radius: 0; scale: none; } .card em .lock { width: 13px; height: 13px; padding: 0; background: none; box-shadow: none; border-radius: 0; color: var(--ink-soft); scale: none; }
+.card em.mine { color: var(--good); font-weight: 500; } .card em.short, .card em.feat { color: var(--ink-soft); font-weight: 500; }
+.rack[data-tab="wear"] .card > svg { padding: 14px; } .rack[data-tab="wear"] .card .trail-ico { padding: 12px; background: #dbe7c3; } .card[aria-pressed="true"] .trail-ico { background: #dbe7c3 !important; }
+.earn { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 13.5px; line-height: 1.25; color: var(--ink-soft); padding-left: 4px; } .earn b { display: block; font-size: 15.5px; font-weight: 600; color: var(--ink); } .earn .lock { width: 24px; height: 24px; flex: none; } .earn .bone { width: 32px; height: 22px; }
+.foot > .big:only-child { grid-column: 1 / -1; }
+.buy { display: flex; align-items: center; justify-content: center; gap: 7px; background: var(--sun) !important; color: var(--ink) !important; box-shadow: 0 4px 0 #c9a83a !important; } .buy .bone { width: 28px; height: 20px; }
+.arm span u { text-decoration: none; margin-left: 9px; font-weight: 600; color: var(--ink); } .arm span .bone { width: 20px; height: 14px; vertical-align: -1.5px; margin-right: 3px; }
+.arm span q { quotes: none; }
+.arm span em { font-style: normal; font-size: 12px; font-weight: 600; background: var(--sun); color: var(--ink); border-radius: 6px; padding: 1px 6px; margin-left: 8px; }
+.results .paid { margin: 8px 0 0; } .results .paid .earned { margin: 0; }
 .foot { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 16px 16px; }
 .surprise { display: flex; align-items: center; gap: 8px; border: 0; border-radius: 14px; background: #e9efd8; color: var(--hedge-dark); font-weight: 600; font-size: 16px; padding: 0 16px; min-height: 52px; white-space: nowrap; } .surprise svg { width: 22px; height: 22px; } .surprise:active svg { rotate: 90deg; }
 
@@ -170,7 +183,7 @@ body[data-sheet]:not([data-sheet=""]) #home::before { opacity: 0; }
   .wardrobe { left: calc(var(--gutter) + 10px); top: 28px; bottom: 28px; width: 412px; margin-block: auto; height: min(600px, calc(100% - 56px)); border-radius: 22px; box-shadow: 0 14px 40px #1a2a1a59; }
   .rack, .rack[data-tab] { display: grid; height: auto; flex: 1 1 0; grid-template-columns: repeat(4, 1fr); justify-content: stretch; justify-items: center; align-content: start; overflow: hidden auto; touch-action: pan-y; gap: 16px 8px; padding: 18px 18px 14px; } .rack[data-tab="collar"] { grid-template-columns: repeat(5, 1fr); gap: 20px 10px; }
   .rack[data-tab="eyes"], .rack[data-tab="build"], .rack[data-tab="voice"] { grid-template-columns: repeat(3, 1fr); }
-  .rack[data-tab="eyes"] .card, .rack[data-tab="build"] .card, .rack[data-tab="voice"] .card { width: 100%; } .rack .card { width: auto; } .card canvas, .card svg { width: 84px; height: 84px; }
+  .rack[data-tab="eyes"] .card, .rack[data-tab="build"] .card, .rack[data-tab="voice"] .card { width: 100%; } .rack .card { width: auto; } .card canvas, .card > svg { width: 84px; height: 84px; }
   .rack:is([data-tab="eyes"], [data-tab="build"], [data-tab="voice"]) .card :is(canvas, svg) { width: 100%; height: auto; aspect-ratio: 1; } .rack[data-tab="collar"] .strap { width: 56px; height: 56px; border-width: 12px; }
   #creator header { left: 430px; top: 30px; }
 }
@@ -179,12 +192,12 @@ body[data-sheet]:not([data-sheet=""]) #home::before { opacity: 0; }
   #home header { top: 10px; left: calc(var(--gutter) + 6px); right: auto; } #home h1 { font-size: 44px; } #home-line { display: none; }
   #packstrip { top: 40px; grid-auto-flow: column; }
   .sign { left: calc(var(--gutter) + 6px); bottom: 10px; width: 292px; gap: 4px; } .sign .post { top: -20px; } .mates { top: -58px; height: 48px; } .mates button { height: 48px; } .mate, .mate .face { width: 38px; height: 38px; } .mate:first-child, .mate:first-child .face { width: 46px; height: 46px; } .mate.plus { width: 36px; height: 36px; }
-  .arm { min-height: 40px; padding-block: 6px; } .arm b { font-size: 17px; } .arm.main { min-height: 54px; } .arm.main b { font-size: 21px; } .arm.path { min-height: 36px; width: 82%; }
+  .arm { min-height: 40px; padding-block: 6px; } .arm b { font-size: 17px; } .arm.main { min-height: 54px; } .arm.main b { font-size: 21px; } .arm.path { min-height: 36px; width: 82%; } .arm.dog:has(em) :is(q, i) { display: none; }
   .tools { top: 10px; right: var(--gutter); }
   #lobby { top: 8px; bottom: 8px; max-height: calc(100% - 16px); width: 372px; padding: 8px 16px 16px; border-radius: 18px; } #lobby .sheet-head { top: -8px; } .sheet-head h2 { font-size: 23px; }
   #lobby .sheet-foot { bottom: -16px; margin: 8px -16px -16px; padding: 10px 16px 12px; } #lobby .big { min-height: 46px; }
   .wardrobe { top: 8px; bottom: 8px; width: 372px; height: auto; margin-block: 0; border-radius: 18px; } .rack, .rack[data-tab] { padding: 12px 12px; gap: 10px 6px; } .tabs button { padding: 10px 2px 8px; }
-  .rack .card :is(canvas, svg) { width: 76px; height: 76px; border-radius: 14px; } .card svg { padding: 14px 10px; }
+  .rack .card > :is(canvas, svg) { width: 76px; height: 76px; border-radius: 14px; } .card > svg { padding: 14px 10px; }
   .rack:is([data-tab="build"], [data-tab="voice"]) .card :is(canvas, svg) { width: 100%; height: 72px; object-fit: contain; aspect-ratio: auto; }
   .rack[data-tab="collar"] .strap { width: 48px; height: 48px; border-width: 10px; }
   .foot { padding: 6px 14px 12px; } .foot button, .foot .big { min-height: 46px; }

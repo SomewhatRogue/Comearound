@@ -4,12 +4,14 @@
  */
 import * as THREE from 'three';
 import { fieldById } from '../shared/field';
-import type { PrivateView, PublicView } from '../shared/protocol';
+import type { DogPub, PrivateView, PublicView } from '../shared/protocol';
 import { needFor, parseLeg } from '../shared/route';
+import { TREATS } from '../shared/treats';
 import { MOOD } from '../shared/valley';
 import { MOODS } from './valley/routes';
 import { TEAM_NAMES } from './scene';
 import { sfx } from './sfx';
+import { treatIcon } from './icons';
 import { drawStamina } from './stamina';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -19,6 +21,7 @@ export class Hud {
   private postureKey = '-';
   private introKey = '';
   private countKey = '';
+  private treatKey = '';
   /** The Long Drive: which stretch the flock has reached (valley/hud.ts). */
   place = '';
 
@@ -67,6 +70,7 @@ export class Hud {
     $('dogbar').style.display = show ? '' : 'none';
     if (show) drawStamina(me);
     $('bark-key').classList.toggle('cool', !me.barkReady);
+    this.treats(run && !self?.spectator ? self : undefined, playing);
     const [what, why] = !self ? ['', ''] : self.frozen ? ['Frozen', 'the goat is staring you down'] : self.cower ? ['Eek!', 'lightning'] : self.down ? ['Lying down', 'sheep near you settle'] : self.posture === 'crouch' ? ['Sneaking', 'sheep walk on calmly'] : me.winded ? ['Out of puff', 'getting your breath back'] : self.posture === 'sprint' ? ['Sprinting', 'sheep scatter'] : ['', ''];
     const pk = what && `<b>${what}</b> ${why}`;
     if (pk !== this.postureKey) {
@@ -96,6 +100,27 @@ export class Hud {
         sfx.whistle();
       }
     }
+  }
+
+  /** The treat you're holding (a button on a phone, a key on a computer) and the powerups you've picked. */
+  private treats(d: DogPub | undefined, playing: boolean): void {
+    const trick = playing ? d?.trick ?? null : null;
+    const key = `${trick}|${d?.uses}|${d?.perks.join()}|${d?.fx}|${playing}`;
+    if (key === this.treatKey) return;
+    this.treatKey = key;
+    const btn = document.querySelector<HTMLElement>('#touch .treat')!;
+    btn.hidden = !trick;
+    $('treat-key').hidden = !trick;
+    // Still working from the last one.
+    btn.classList.toggle('busy', !!d?.fx);
+    if (trick) {
+      btn.innerHTML = `${treatIcon(trick)}<em>${d!.uses}</em>`;
+      btn.setAttribute('aria-label', `${TREATS[trick].name}, ${d!.uses} left`);
+      $('treat-key').innerHTML = `<kbd>F</kbd> ${treatIcon(trick)}${TREATS[trick].name} <b>&times;${d!.uses}</b>`;
+    }
+    const perks = d?.perks ?? [];
+    $('perks').hidden = !perks.length || !playing;
+    $('perks').innerHTML = perks.map((p) => `<span title="${TREATS[p].name}: ${TREATS[p].say}">${treatIcon(p)}</span>`).join('');
   }
 
   /** A score pop at a point in the world. */

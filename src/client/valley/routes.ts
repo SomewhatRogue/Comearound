@@ -3,9 +3,11 @@
  * The Drove, and how a drive ends.
  */
 import { COURSES, DRIVES, fieldById, type CourseId } from '../../shared/field';
-import type { FieldScore, PublicView } from '../../shared/protocol';
+import type { FieldScore, PrivateView, PublicView } from '../../shared/protocol';
 import { SAY_NEW, legId, needFor, parseLeg, troublesOf, type Trouble } from '../../shared/route';
+import { TREATS } from '../../shared/treats';
 import { MOOD, STRAY_ID, castOf, type Land } from '../../shared/valley';
+import { treatIcon } from '../icons';
 import { rollHtml } from './hud';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -44,8 +46,19 @@ const CHIP: Record<Trouble, string> = { river: 'River', current: 'Fast river', g
 /** The Drove goes in waves. */
 export const MOODS = { quiet: '<b class="new easy">Quiet</b> Nothing on this road but sunshine and a few lost sheep. Fill up.', rough: '<b class="new rough">Rough</b> The worst of it, all at once. A quiet one comes after.' };
 
-/** Between legs: who got in, what they wanted, and what's down the road. */
-export function restCard(pub: PublicView): string {
+/** Three on offer: tap one. `offer` is yours alone; everyone in the pack has their own three. */
+function picks(pub: PublicView, me: PrivateView): string {
+  if (!me.offer) return '';
+  const wait = pub.dogs.filter((d) => !d.bot && d.connected && !d.spectator && !d.picked && d.id !== me.you).map((d) => esc(d.look.name));
+  const say = !me.took ? 'It is yours for the run' : wait.length ? `Waiting for ${wait.join(' and ')}` : 'Off we go';
+  return `<section><div class="pick-head"><h3>${me.took ? 'Good choice' : 'Have a treat'}</h3><span>${say}</span></div><div class="picks ${me.took ? 'done' : ''}">${me.offer.map((t) => {
+    const i = TREATS[t];
+    return `<button data-act="pick" data-v="${t}" class="${me.took === t ? 'on' : ''}" ${me.took ? 'disabled' : ''}>${treatIcon(t)}<b>${i.name}${i.uses ? `<i>${i.uses} goes</i>` : ''}</b><span>${i.say}</span></button>`;
+  }).join('')}</div><div class="count"><i></i></div></section>`;
+}
+
+/** Between legs: who got in, what they wanted, what's down the road, and a treat. `earned`: your bones for it. */
+export function restCard(pub: PublicView, me: PrivateView, earned = ''): string {
   const leg = parseLeg(pub.fieldId)!;
   const here = fieldById(pub.fieldId).drive!;
   const s = pub.fieldScores[pub.fieldScores.length - 1][0];
@@ -59,12 +72,12 @@ export function restCard(pub: PublicView): string {
     missed ? `<li>${many(missed, 'stray')} still out there, unfound</li>` : '',
   ].join('');
   const top = `<h4>Gate ${leg.n + 1}: ${esc(here.to)}</h4>`;
-  if (!through) return `<div class="sheet card-end rest"><h4>Gate ${leg.n + 1}: ${esc(here.to)}</h4><h2>${s.penned ? `Only ${s.penned} got in` : 'Nobody got in'}</h2><p>They wanted ${need} before they'd open the far gate. The drove ends here.</p>${facts ? `<ul class="facts">${facts}</ul>` : ''}</div>`;
+  if (!through) return `<div class="sheet card-end rest"><h4>Gate ${leg.n + 1}: ${esc(here.to)}</h4><h2>${s.penned ? `Only ${s.penned} got in` : 'Nobody got in'}</h2><p>They wanted ${need} before they'd open the far gate. The drove ends here.</p>${facts ? `<ul class="facts">${facts}</ul>` : ''}${earned}</div>`;
   const next = fieldById(legId('drove', leg.seed, leg.n + 1)).drive!;
   const { set, fresh } = troublesOf('drove', leg.seed, leg.n + 1);
   const chips = [...set].filter((t) => t !== fresh && !(t === 'river' && set.has('current'))).map((t) => `<i>${CHIP[t]}</i>`).join('');
-  return `<div class="sheet card-end rest">${top}<h2>${s.penned} home safe</h2>${facts ? `<ul class="facts">${facts}</ul>` : ''}
-    <div class="ahead"><h3>Next, ${esc(next.to)}</h3>${next.mood ? `<p class="fresh">${MOODS[next.mood]}</p>` : ''}${fresh ? `<p class="fresh"><b>New</b> ${SAY_NEW[fresh]}</p>` : ''}${chips ? `<p class="chips">${chips}</p>` : ''}<p>That gate wants <b>${needFor(leg.n + 1)}</b>. You're taking <b>${s.penned}</b>.</p></div></div>`;
+  return `<div class="sheet card-end rest picking"><section>${top}<div class="tops"><h2>${s.penned} home safe</h2>${earned}</div>${facts ? `<ul class="facts">${facts}</ul>` : ''}
+    <div class="ahead"><h3>Next, ${esc(next.to)}</h3>${next.mood ? `<p class="fresh">${MOODS[next.mood]}</p>` : ''}${fresh ? `<p class="fresh"><b>New</b> ${SAY_NEW[fresh]}</p>` : ''}${chips ? `<p class="chips">${chips}</p>` : ''}<p>That gate wants <b>${needFor(leg.n + 1)}</b>. You're taking <b>${s.penned}</b>.</p></div></section>${picks(pub, me)}</div>`;
 }
 
 /** The end of a drive: The Drove by how far you got, the others by who's home. */
