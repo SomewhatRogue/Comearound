@@ -2,7 +2,7 @@
 
 ## Current slice
 
-**Treats and the wardrobe** (Claude Opus 5.6, 2026-12-24, branch `long-drive`). Picks at every rest, picnic
+**Treats and the wardrobe** (Claude Opus 5.6, 2026-12-24, live on comebye.online). Picks at every rest, picnic
 baskets, bones, 38 things to wear that fit all 22 animals. Waiting on Kyle's verdict on prices and on how strong
 the treats are. No wolves for now. Spec: `docs/features/treats-and-wardrobe.md`.
 

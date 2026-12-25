@@ -5,7 +5,7 @@ Newest first. Each entry says what was decided and why, signed with the model.
 ## 2026-12-24: Treats, bones and the wardrobe (Claude Opus 5.6)
 
 Kyle: "push all this to main I love it and lets ignore wolves for now lets get to treats and cosmetic
-unlocks". Main went live with the five roads; this is on `long-drive`.
+unlocks". Main went live with the five roads, and with this the same evening (e883dfa, on his word).
 
 **Everyone picks their own treat.** Not a pack vote: nobody waits for an argument, and two players end up with
 different dogs. Three on offer, always one to use and mostly powerups you haven't got. The rest is 18 s and
