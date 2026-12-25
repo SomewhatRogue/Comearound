@@ -23,6 +23,7 @@ export function tickGate(room: Room, dt: number): void {
   for (const d of room.dogs.values()) {
     if (d.spectator || d.z > g.z - 0.3 || Math.hypot(d.x - g.bell.x, d.z - g.bell.z) > GATE.bell) continue;
     room.shut = false;
+    room.emit(d.id, { kind: 'feat', what: 'bell' });
     return sayAll(room, `${d.look.name} rang the bell. The gate's open!`);
   }
   const out = room.sheep.filter((s) => !s.lost && s.mood !== MOOD.waiting);

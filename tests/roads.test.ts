@@ -235,7 +235,7 @@ describe('The Drove', () => {
     room.timeLeft = 0.01;
     run(0.1);
     expect(room.phase).toBe('fieldEnd');
-    run(10);
+    run(19);
     expect(room.fieldIdx).toBe(1);
     expect(room.seed).toBe(seed);
     expect(room.field.drive!.from).toBe(to);

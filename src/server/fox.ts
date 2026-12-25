@@ -8,7 +8,9 @@ import { FOX } from '../shared/tuning';
 import { MOOD, castOf, leftAt, rightAt, trackAt } from '../shared/valley';
 import { isDown } from './dogs';
 import { isPenned } from './flock';
-import { sayAll, type Room, type Sheep } from './state';
+import { sayAll, type Dog, type Room, type Sheep } from './state';
+import { PERK, TRICK } from '../shared/treats';
+import { has } from './treats';
 
 export interface Fox { id: number; x: number; z: number; rot: number; mood: 'hide' | 'stalk' | 'dash' | 'drag' | 'run'; sheep: number; t: number; home: { x: number; z: number } }
 
@@ -39,9 +41,13 @@ export function tickFoxes(room: Room, dt: number): void {
       return s;
     };
     // Seen off: a bark it can hear, or a dog getting close (one lying still doesn't count).
-    const barked = room.noises.some((n) => n.kind === 'bark' && gap(n, f) < FOX.hears);
-    const near = dogs.some((d) => gap(d, f) < (f.mood === 'drag' ? FOX.dropAt : FOX.shy) && !isDown(d));
-    if (f.mood !== 'hide' && f.mood !== 'run' && (barked || near)) {
+    const bark = room.noises.find((n) => n.kind === 'bark' && gap(n, f) < FOX.hears * (n.far ?? 1));
+    // A guard dog, or one that's rolled in something, it won't go near.
+    const wide = (d: Dog) => (d.rolledT > 0 ? TRICK.rolledRange : has(d, 'guard') ? PERK.guard : 0);
+    const near = dogs.find((d) => gap(d, f) < Math.max(wide(d), f.mood === 'drag' ? FOX.dropAt : FOX.shy) && (wide(d) || !isDown(d)));
+    if (f.mood !== 'hide' && f.mood !== 'run' && (bark || near)) {
+      const by = near?.id ?? bark?.by;
+      if (by && f.mood !== 'stalk' || by && f.sheep) room.emit(by, { kind: 'feat', what: 'fox' });
       const s = f.mood === 'drag' ? drop() : undefined;
       if (s) sayAll(room, `${castOf(s.id)?.name ?? 'The sheep'} is safe! The fox let go.`);
       [f.mood, f.t, f.sheep] = ['run', room.rng.range(...FOX.away) * (room.field.drive?.mercy ?? 1), 0];

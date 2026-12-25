@@ -4,6 +4,8 @@
  */
 import type { CourseId } from './field';
 import type { Breed } from './looks';
+import type { Perk, Treat, Trick } from './treats';
+import type { Feat, Wear } from './wardrobe';
 
 export type Phase = 'lobby' | 'intro' | 'playing' | 'fieldEnd' | 'results';
 export type Mode = 'trials' | 'versus';
@@ -11,13 +13,17 @@ export type Posture = 'walk' | 'sprint' | 'crouch';
 
 /** `build`: -2 lean, -1 trim, 0 regular, 1 chunky, 2 chonk (missing means regular).
  * `voice`: the bark, -2 deep to 2 squeaky (missing means it follows the breed and build). */
-export interface Look { name: string; breed: Breed; coat: string; collar: string; eyes: string; build?: number; voice?: number; /** How fit: a longer sprint (fitness.ts). */ fit?: number }
+export interface Look { name: string; breed: Breed; coat: string; collar: string; eyes: string; build?: number; voice?: number; /** How fit: a longer sprint (fitness.ts). */ fit?: number; /** What it's wearing (wardrobe.ts). */ wear?: Wear }
 
 export type ClientMsg =
   | { t: 'hello'; token: string; look: Look }
   /** Movement plus posture; sent when any of it changes. */
   | { t: 'input'; dx: number; dz: number; sprint: boolean; crouch: boolean }
   | { t: 'bark' }
+  /** Use the treat you're holding. */
+  | { t: 'treat' }
+  /** At a rest in The Drove: this one, please. */
+  | { t: 'pick'; v: Treat }
   | { t: 'look'; look: Look }
   /** Lobby: run free at the practice flock (true), or go back and stand in the pack's row. */
   | { t: 'practise'; on: boolean }
@@ -60,6 +66,15 @@ export interface DogPub {
   pets: number;
   /** How muddy this dog is (0 clean to 1 caked), from mud wallows and wading. */
   mud: number;
+  /** Treats: powerups for this run; the one to use and how many goes are left; what's working right now;
+   * how many it's used (counts up) and which the last was; whether it's chosen, at a rest. */
+  perks: Perk[];
+  trick: Trick | null;
+  uses: number;
+  fx: 'lure' | 'sausage' | 'rolled' | null;
+  used: number;
+  lastTrick: Trick | null;
+  picked: boolean;
 }
 
 export interface SheepPub {
@@ -75,6 +90,8 @@ export interface SheepPub {
   lost: boolean;
   /** Named sheep on the Long Drive: what she's up to (MOOD in valley.ts). */
   mood?: number;
+  /** Standing stock still, stared at. */
+  held?: boolean;
 }
 
 export interface GoatPub {
@@ -141,6 +158,8 @@ export interface PublicView {
   foxes?: FoxPub[];
   /** The gate across the way is still shut. */
   shut?: boolean;
+  /** Nobody's found the picnic basket yet. */
+  basket?: boolean;
   /** Scores per field so far this run; filled in as each field ends. */
   fieldScores: FieldScore[][];
   /** Best runs in this room (and, for solo, this browser keeps its own). */
@@ -155,12 +174,19 @@ export interface PrivateView {
   /** Ran right out: no sprinting until some breath is back. */
   winded: boolean;
   barkReady: boolean;
+  /** At a rest in The Drove: the three on offer to you, and which you took. */
+  offer?: Treat[];
+  took?: Treat;
 }
 
 export type PrivateEvent =
   | { kind: 'naughty'; words: string }
   | { kind: 'toast'; text: string }
-  | { kind: 'pop'; amount: number; label: string };
+  | { kind: 'pop'; amount: number; label: string }
+  /** Something of yours worth counting toward the wardrobe (bones.ts). */
+  | { kind: 'feat'; what: Feat }
+  /** You've found a treat. */
+  | { kind: 'got'; treat: Trick };
 
 export type ServerMsg =
   | { t: 'state'; pub: PublicView; me: PrivateView }

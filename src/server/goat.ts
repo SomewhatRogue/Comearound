@@ -142,7 +142,9 @@ function tickGoat(room: Room, g: Goat, dt: number): void {
       const dist = Math.hypot(dx, dz) || 1e-3;
       const facing = (Math.sin(d.rot) * -dx + Math.cos(d.rot) * -dz) / dist < -Math.cos(DOG.eyeCone);
       let k = 0;
-      if (d.posture === 'crouch' && !isDown(d) && facing && dist < GOAT.eyeRange) k = 5 * (1 - dist / GOAT.eyeRange) + 1.5;
+      // Something dead: even a goat has standards.
+      if (d.rolledT > 0 && dist < 9) k = 6;
+      else if (d.posture === 'crouch' && !isDown(d) && facing && dist < GOAT.eyeRange) k = 5 * (1 - dist / GOAT.eyeRange) + 1.5;
       else if (d.posture === 'sprint' && dist < GOAT.shoveRange + 1) {
         k = 4;
         annoy(d.id, GOAT.annoySprint * dt);

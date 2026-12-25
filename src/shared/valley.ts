@@ -44,6 +44,8 @@ export interface DriveDef {
   gate?: ShutGate;
   /** Walls inside the corridor, solid to everybody (either side of a shut gate). */
   walls?: Seg[];
+  /** Somebody's picnic, left off the track: a treat for whichever dog finds it. */
+  basket?: { x: number; z: number };
   /** The west and east edges: [z, x], z falling (south to north). */
   left: [number, number][];
   right: [number, number][];
@@ -185,6 +187,7 @@ export const VALLEY: FieldDef = {
     hedged: [[25, -21]],
     woods: [[-20, -66]],
     goat: { x: -12, z: 8, r: 15 },
+    basket: { x: 21, z: 2 },
     stages: [
       { z: 200, name: 'High Fold Farm', tip: 'Get behind the flock and walk them out of the yard' },
       { z: 80, name: 'Turnip Lane', tip: 'Keep Pudding moving' },

@@ -328,6 +328,15 @@ function build(id: string, kind: RouteKind, seed: number, n: number): FieldDef {
     if (s) strays.push({ ...s, n: 1, team: null, ids: [who < names.length ? names[who] : STRAY_ID + STRAYS.length + who], stray: true });
   });
 
+  // A picnic basket, somewhere off the track. (Its own dice, so what else is on the road doesn't move.)
+  const dice = new Rng(hash(`basket${id}`));
+  for (let i = 0; i < 80 && !drive.basket; i++) {
+    const pz = dice.range(-58, 66);
+    const px = dice.range(leftAt(drive, pz) + 1.6, rightAt(drive, pz) - 1.6);
+    const clear = Math.abs(px - trackAt(drive, pz)) > 5 && roadD(pz) > 6 && Math.abs(pz - riverZ) > 7 && Math.abs(pz - gateZ) > 14 && inside(drive, px, pz) > 1.3;
+    if (clear && !taken.some((t) => Math.hypot(t.x - px, t.z - pz) < t.r + 1.6)) drive.basket = { x: px, z: pz };
+  }
+
   // Weather that comes over for part of the way: a storm later on, mist wherever it likes.
   const sky = (['storm', 'mist', 'rain'] as const).find((q) => set.has(q));
   if (sky) {

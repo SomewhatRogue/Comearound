@@ -5,7 +5,9 @@
 import { currentAt, inMud, inWater, nearLowFence } from '../shared/field';
 import { staminaFor } from '../shared/fitness';
 import { DOG, HAZARD, RIVER, WEATHER } from '../shared/tuning';
+import { PERK, TRICK } from '../shared/treats';
 import { collide, separate } from './physics';
+import { has } from './treats';
 import type { Dog, Room } from './state';
 
 /** A crouched dog that holds still this long lies down: the classic herding "down". */
@@ -17,8 +19,9 @@ export function moveDog(room: Room, d: Dog, dt: number): void {
   const len = d.frozen > 0 ? 0 : Math.hypot(d.dx, d.dz);
   const moving = len > 0.1;
   const canSprint = d.wantSprint && moving && !d.winded && d.stamina > 0;
+  const flatOut = d.sausageT > 0;
   d.posture = d.wantCrouch || d.cower > 0 ? 'crouch' : canSprint ? 'sprint' : 'walk';
-  d.stamina = Math.max(0, Math.min(staminaOf(room, d), d.stamina + (d.posture === 'sprint' ? -DOG.staminaDrain : DOG.staminaRegen) * dt));
+  d.stamina = Math.max(0, Math.min(staminaOf(room, d), d.stamina + (d.posture === 'sprint' ? (flatOut ? 0 : -DOG.staminaDrain) : DOG.staminaRegen * (has(d, 'wind') ? PERK.wind : 1)) * dt));
   if (d.stamina <= 0) d.winded = true;
   else if (d.stamina >= DOG.windedUntil) d.winded = false;
   d.barkCd = Math.max(0, d.barkCd - dt);
@@ -30,18 +33,18 @@ export function moveDog(room: Room, d: Dog, dt: number): void {
   const from = { x: d.x, z: d.z };
   if (moving) {
     // Mud slows you; so does wading a stream or pond.
-    const ground = inMud(room.field, d.x, d.z) ? HAZARD.mudSlow : inWater(room.field, d.x, d.z) ? HAZARD.wadeSlow : 1;
+    const ground = has(d, 'boots') ? 1 : inMud(room.field, d.x, d.z) ? HAZARD.mudSlow : inWater(room.field, d.x, d.z) ? HAZARD.wadeSlow : 1;
     // Lightning: you cower, slow and low, for a moment.
     const scared = d.cower > 0 ? WEATHER.cowerSlow : 1;
     const hop = nearLowFence(room.field, d.x, d.z) < DOG.hopWithin * (d.posture === 'sprint' ? 1.5 : 1) ? (d.posture === 'sprint' ? DOG.hopSlowSprint : DOG.hopSlow) : 1;
-    const speed = (d.posture === 'sprint' ? DOG.sprint : d.posture === 'crouch' ? DOG.crouch : DOG.walk) * ground * scared * hop;
+    const speed = (d.posture === 'sprint' ? DOG.sprint * (flatOut ? TRICK.sausageSpeed : 1) : d.posture === 'crouch' ? DOG.crouch : DOG.walk) * ground * scared * hop;
     const k = Math.min(1, len);
     d.x += (d.dx / len) * speed * k * dt;
     d.z += (d.dz / len) * speed * k * dt;
     d.rot = Math.atan2(d.dx, d.dz);
   }
   // A river in a hurry takes you along with it.
-  const flow = dt ? currentAt(room.field, d.x, d.z) : null;
+  const flow = dt && !has(d, 'boots') ? currentAt(room.field, d.x, d.z) : null;
   if (flow) [d.x, d.z] = [d.x + flow.x * RIVER.dog * dt, d.z + flow.z * RIVER.dog * dt];
   // Pens are locked to dogs only in versus (so nobody can raid from inside). In the trials you can
   // walk in and fetch an extra sheep back out. Bot dogs still keep out: they never need to go in.
@@ -65,10 +68,10 @@ export function isDown(d: Dog): boolean {
 /** Woof. Scatters sheep nearby (flock.ts reads `barks`), costs calm-herding points. */
 export function bark(room: Room, d: Dog): boolean {
   if (d.barkCd > 0 || d.spectator || d.frozen > 0 || (room.phase !== 'playing' && room.phase !== 'lobby')) return false;
-  d.barkCd = DOG.barkCooldown;
+  d.barkCd = DOG.barkCooldown * (has(d, 'bark') ? PERK.barkSooner : 1);
   d.barks++;
   // Practice barks in the lobby don't count against you.
   if (room.phase === 'playing') d.fieldBarks++;
-  room.noises.push({ kind: 'bark', x: d.x, z: d.z, by: d.id });
+  room.noises.push({ kind: 'bark', x: d.x, z: d.z, by: d.id, ...(has(d, 'bark') ? { far: PERK.barkRange } : {}) });
   return true;
 }

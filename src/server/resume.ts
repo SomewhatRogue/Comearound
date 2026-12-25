@@ -16,9 +16,11 @@ import { MOOD } from '../shared/valley';
 import { makeBrain } from './bots';
 import { spawnFlock } from './flock';
 import { startField } from './round';
+import { noTreats } from './treats';
 import type { Dog, Room } from './state';
+import type { Perk, Trick } from '../shared/treats';
 
-export interface DogSave { id: string; token: string; look: Look; team: 0 | 1; x: number; z: number; rot: number; bot: boolean; spectator: boolean }
+export interface DogSave { id: string; token: string; look: Look; team: 0 | 1; x: number; z: number; rot: number; bot: boolean; spectator: boolean; /** Treats in hand (older saves have none). */ perks?: Perk[]; trick?: Trick | null; uses?: number }
 export interface RoomSave {
   v: 1;
   /** When it was taken (ms since 1970): an old save isn't worth resuming. */
@@ -40,6 +42,8 @@ export interface RoomSave {
   goats: { x: number; z: number }[];
   /** The gate across the way was still shut. */
   shut?: boolean;
+  /** The picnic basket has gone. */
+  basket?: boolean;
 }
 
 /** Saves older than this aren't resumed: the friends have moved on. */
@@ -53,10 +57,11 @@ export function saveRoom(room: Room): RoomSave | null {
   return {
     v: 1, at: Date.now(), phase: room.phase, mode: room.mode, course: room.course, fieldIdx: room.fieldIdx, fieldCount: room.fieldCount,
     fieldId: room.field.id, versusIds: room.versusFields.map((f) => f.id), timeLeft: room.timeLeft, fieldScores: room.fieldScores, leaderboard: room.leaderboard,
-    dogs: [...room.dogs.values()].map((d) => ({ id: d.id, token: d.token, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: !!d.bot || d.token.startsWith('bot-'), spectator: d.spectator })),
+    dogs: [...room.dogs.values()].map((d) => ({ id: d.id, token: d.token, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: !!d.bot || d.token.startsWith('bot-'), spectator: d.spectator, perks: d.perks, trick: d.trick, uses: d.uses })),
     sheep: room.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: room.goats.map((g) => ({ x: g.x, z: g.z })),
     shut: room.shut,
+    basket: room.basket,
   };
 }
 
@@ -69,10 +74,11 @@ export function saveFromView(pub: PublicView, me: string, myToken: string): Room
   return {
     v: 1, at: Date.now(), phase: pub.phase, mode: pub.mode, course: pub.course, fieldIdx: pub.fieldIdx, fieldCount: pub.fieldCount, fieldId: pub.fieldId,
     timeLeft: pub.timeLeft, fieldScores: pub.fieldScores, leaderboard: pub.leaderboard,
-    dogs: pub.dogs.map((d) => ({ id: d.id, token: d.id === me ? myToken : d.bot ? `bot-${d.id}` : `back-${d.id}`, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: d.bot, spectator: d.spectator })),
+    dogs: pub.dogs.map((d) => ({ id: d.id, token: d.id === me ? myToken : d.bot ? `bot-${d.id}` : `back-${d.id}`, look: d.look, team: d.team, x: d.x, z: d.z, rot: d.rot, bot: d.bot, spectator: d.spectator, perks: d.perks, trick: d.trick, uses: d.uses })),
     sheep: pub.sheep.map((s) => ({ id: s.id, mood: s.mood, x: s.x, z: s.z, rot: s.rot, team: s.team, lost: s.lost })),
     goats: pub.goats.map((g) => ({ x: g.x, z: g.z })),
     shut: !!pub.shut,
+    basket: !!pub.basket,
   };
 }
 
@@ -100,7 +106,7 @@ export function restoreRoom(room: Resumable, save: RoomSave, connected: string[]
     const d: Dog = {
       id: s.id, token: s.token, look: s.look, team: s.team, x: s.x, z: s.z, dx: 0, dz: 0, rot: s.rot, wantSprint: false, wantCrouch: false, posture: 'walk', stillFor: 0,
       stamina: DOG.staminaMax, winded: false, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: s.bot || connected.includes(s.token), leftAt: room.realClock, heardAt: room.realClock,
-      spectator: s.spectator, bot: null, practising: false, pets: 0, petAt: -9, mud: 0,
+      spectator: s.spectator, bot: null, practising: false, pets: 0, petAt: -9, mud: 0, ...noTreats(), perks: s.perks ?? [], trick: s.trick ?? null, uses: s.uses ?? 0,
     };
     room.dogs.set(d.id, d);
   }
@@ -125,6 +131,7 @@ export function restoreRoom(room: Resumable, save: RoomSave, connected: string[]
   if (room.goats.length === save.goats.length) save.goats.forEach((g, i) => Object.assign(room.goats[i], { x: g.x, z: g.z, wx: g.x, wz: g.z }));
   room.phase = save.phase;
   if (save.shut === false) room.shut = false;
+  if (save.basket === false) room.basket = false;
   room.timeLeft = save.timeLeft;
   // Bots back at work, flanking as before.
   for (const team of [0, 1] as const) {

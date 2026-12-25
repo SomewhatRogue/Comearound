@@ -7,7 +7,7 @@
  * - a bark kicks every sheep in earshot away fast and makes them panic
  * Penned sheep are calmer, so a held pen stays held.
  */
-import { distToSeg, gateOf, inMud, inPen, jumpableHalf, outOfField, type FieldDef } from '../shared/field';
+import { currentAt, distToSeg, gateOf, inMud, inPen, jumpableHalf, outOfField, type FieldDef } from '../shared/field';
 import { DOG, FOUND_AT, GOAT, HAZARD, SHEEP, WEATHER } from '../shared/tuning';
 import { MOOD, castOf, leftAt, nextWay, rightAt } from '../shared/valley';
 import { habit, insideDrive } from './cast';
@@ -18,7 +18,12 @@ import { trafficPush } from './traffic';
 import { isDown } from './dogs';
 import { inLineup } from './lobby';
 import { clampLen, collide, separate } from './physics';
-import { sayAll, type Room, type Sheep } from './state';
+import { sayAll, type Dog, type Room, type Sheep } from './state';
+import { PERK, TRICK } from '../shared/treats';
+import { has, lure } from './treats';
+
+/** Soft paws: how much closer a dog can come than usual. */
+const SOFT = { walk: 0.62, sprint: 0.5 };
 
 export function spawnFlock(room: Room): Sheep[] {
   const out: Sheep[] = [];
@@ -59,6 +64,8 @@ export function tickFlock(room: Room, dt: number): void {
       continue;
     }
     const penned = pennedNow[flock.indexOf(s)];
+    s.heldT = Math.max(0, (s.heldT ?? 0) - dt);
+    const toy = lure(s, dogs);
     const hb = habit(room, s, dogs, penned, dt);
     const calm = penned ? SHEEP.pennedCalm : 1;
     let ax = 0;
@@ -130,20 +137,24 @@ export function tickFlock(room: Room, dt: number): void {
     }
 
     // Dogs.
+    if (toy) [ax, az, push] = [ax + toy.ax, az + toy.az, 0.6];
     for (const d of dogs) {
+      // You don't run from a squeaky toy.
+      if (d.lureT > 0 && toy) continue;
+      const soft = has(d, 'paws');
       const dx = s.x - d.x;
       const dz = s.z - d.z;
       const dist = Math.hypot(dx, dz) || 1e-3;
       const down = isDown(d);
       if (down && dist < DOG.calmRadius) s.fear = Math.max(0, s.fear - 0.6 * dt);
-      const flight = (down ? SHEEP.flight.down : SHEEP.flight[d.posture]) * calm * (d.posture === 'sprint' ? Math.max(hb.flight, 0.6) : hb.flight);
+      const flight = (down ? SHEEP.flight.down : SHEEP.flight[d.posture]) * calm * (d.posture === 'sprint' ? Math.max(hb.flight, 0.6) : hb.flight) * (soft && d.posture !== 'crouch' ? SOFT[d.posture] : 1) * (d.rolledT > 0 ? 1.2 : 1);
       if (dist < flight) {
         const k = 1 - dist / flight;
-        const strength = d.posture === 'sprint' ? 9 : d.posture === 'crouch' ? 4 : 6.5;
+        const strength = d.posture === 'sprint' ? (soft ? 5 : 9) : d.posture === 'crouch' ? 4 : 6.5;
         ax += (dx / dist) * k * strength;
         az += (dz / dist) * k * strength;
         push = Math.max(push, k);
-        if (d.posture !== 'crouch') s.fear = Math.min(1, s.fear + k * (d.posture === 'sprint' ? 1.6 : 0.7) * dt);
+        if (d.posture !== 'crouch') s.fear = Math.min(1, s.fear + k * (d.posture === 'sprint' ? 1.6 : 0.7) * (soft ? 0.3 : 1) * dt);
       }
       // The eye: crouched and facing them, a dog moves sheep without scaring them.
       if (d.posture === 'crouch' && hb.flight > 0 && dist < DOG.eyeRange) {
@@ -182,6 +193,8 @@ export function tickFlock(room: Room, dt: number): void {
       const dz = s.z - nz.z;
       const d = Math.hypot(dx, dz) || 1e-3;
       if (nz.kind === 'thunder') {
+        // (Not with a steady dog beside them.)
+        if (dogs.some((q) => has(q, 'steady') && Math.hypot(q.x - s.x, q.z - s.z) < PERK.steady)) continue;
         // Lightning: everyone panics and runs from where it struck, pen or no pen.
         if (d < WEATHER.strikeRadius) {
           const k = WEATHER.strikeKick * (1 - d / WEATHER.strikeRadius) * (penned ? 0.5 : 1) + 1.5;
@@ -192,7 +205,7 @@ export function tickFlock(room: Room, dt: number): void {
         }
         continue;
       }
-      const r = nz.kind === 'bark' ? SHEEP.barkRadius : GOAT.bleatRadius;
+      const r = nz.kind === 'bark' ? SHEEP.barkRadius * (nz.far ?? 1) : GOAT.bleatRadius;
       if (d > r) continue;
       const kick = (nz.kind === 'bark' ? SHEEP.barkKick : GOAT.bleatKick) * (1 - d / r) * Math.min(1, calm * (nz.power ?? 1)) * (nz.kind === 'bark' ? hb.kick : 1);
       s.vx += (dx / d) * kick;
@@ -266,10 +279,12 @@ export function tickFlock(room: Room, dt: number): void {
       az += (ez / len) * way - (dz / d) * into * 0.5;
     }
 
+    // Stared at: not a hoof moves (unless she's stood in a river).
+    if (s.heldT > 0 && !currentAt(room.field, s.x, s.z)) [ax, az, push, s.startle, s.vx, s.vz, s.fear] = [0, 0, 0, 0, s.vx * Math.exp(-dt * 9), s.vz * Math.exp(-dt * 9), Math.max(0, s.fear - dt)];
     // Integrate: scared sheep run, calm sheep amble.
     s.vx = (s.vx + ax * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
     s.vz = (s.vz + az * dt) * Math.exp(-dt * (push > 0 ? 1.2 : 2.4));
-    const max = hb.speed * (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
+    const max = Math.max(hb.speed, toy ? 1 : 0) * (push > 0 || s.fear > 0.3 ? SHEEP.flee * (0.6 + 0.4 * Math.max(s.fear, push)) : SHEEP.graze * 2) * (inMud(room.field, s.x, s.z) ? HAZARD.mudSlow : 1);
     [s.vx, s.vz] = clampLen(s.vx, s.vz, max);
     s.x += s.vx * dt;
     s.z += s.vz * dt;
@@ -309,12 +324,14 @@ export function tickFlock(room: Room, dt: number): void {
 export const away = (s: Sheep): boolean => s.mood === MOOD.waiting || s.mood === MOOD.carried || s.mood === MOOD.swept;
 
 /** A stray stands about where she got to until a dog comes for her. Then she's one of yours. */
-function waitToBeFound(room: Room, s: Sheep, dogs: { id: string; x: number; z: number; look: { name: string } }[], dt: number): void {
+function waitToBeFound(room: Room, s: Sheep, dogs: Dog[], dt: number): void {
   s.wanderT -= dt;
   if (s.wanderT <= 0) [s.wanderT, s.rot] = [room.rng.range(2, 5), s.rot + room.rng.range(-1.2, 1.2)];
-  const by = dogs.find((d) => Math.hypot(d.x - s.x, d.z - s.z) < FOUND_AT);
+  // A keen nose, or a squeak, and she comes to you.
+  const by = dogs.find((d) => Math.hypot(d.x - s.x, d.z - s.z) < (d.lureT > 0 ? TRICK.lureRange : has(d, 'nose') ? PERK.found : FOUND_AT));
   if (!by || room.phase !== 'playing') return;
   Object.assign(s, { mood: MOOD.none, quirkT: 0, fear: 0, wx: s.x, wz: s.z });
+  room.emit(by.id, { kind: 'feat', what: 'stray' });
   sayAll(room, `${by.look.name} found ${castOf(s.id)?.name ?? 'a lost sheep'}! ${castOf(s.id)?.line ?? 'One more for the flock.'}`);
 }
 

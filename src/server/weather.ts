@@ -6,6 +6,7 @@
 import { WEATHER } from '../shared/tuning';
 import { MOOD } from '../shared/valley';
 import { sayAll, type Room } from './state';
+import { has } from './treats';
 
 export function startWeather(room: Room): void {
   room.weather = { kind: room.field.weather ?? 'clear', flashes: room.weather?.flashes ?? 0, nextFlash: room.rng.range(8, 14), fx: 0, fz: 0 };
@@ -46,5 +47,5 @@ export function tickWeather(room: Room, dt: number): void {
   w.fx = Math.max(-f.w / 2 + 1, Math.min(f.w / 2 - 1, w.fx));
   w.fz = Math.max(-f.d / 2 + 1, Math.min(f.d / 2 - 1, w.fz));
   room.noises.push({ kind: 'thunder', x: w.fx, z: w.fz, by: null });
-  for (const d of room.dogs.values()) if (!d.spectator) d.cower = WEATHER.cowerSec;
+  for (const d of room.dogs.values()) if (!d.spectator && !has(d, 'steady')) d.cower = WEATHER.cowerSec;
 }

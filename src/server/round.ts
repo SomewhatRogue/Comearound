@@ -18,6 +18,7 @@ import { startWind } from './wind';
 import { noteArrivals, rollCall } from './cast';
 import { startFoxes } from './fox';
 import { startTraffic } from './traffic';
+import { layBasket, startRest, startTreats, tickRest } from './treats';
 import { startWeather } from './weather';
 import { activeDogs, sayAll, type Room } from './state';
 import { calmScore, freshCalm, sampleCalm } from './calm';
@@ -25,8 +26,8 @@ import { calmScore, freshCalm, sampleCalm } from './calm';
 /** The intro: long enough for the camera tour (pen, sheep, your dog). */
 export const INTRO_SEC = 6;
 export const CARD_SEC = 6;
-/** Between legs of The Drove: long enough to read what's coming (and to build it, on a slow phone). */
-export const REST_SEC = 9;
+/** Between legs of The Drove: long enough to choose a treat (it ends early once everybody has), and to build the next road on a slow phone. */
+export const REST_SEC = 18;
 /** Extra seconds when time runs out with enough of them on the green (The Drove). */
 const LAST_CALL_SEC = 20;
 
@@ -38,6 +39,7 @@ export function startRun(room: Room, mode: Mode): void {
   // The generated roads: a new one each run. The Drove has no last leg (a count of 0).
   room.seed = 1 + room.rng.int(99999);
   room.carry = null;
+  startTreats(room);
   room.fieldCount = mode !== 'trials' ? room.versusFields.length : room.course === 'drove' ? 0 : COURSES[room.course].fields.length || 1;
   room.fieldScores = [];
   const dogs = room.rng.shuffle(activeDogs(room));
@@ -60,6 +62,7 @@ export function startField(room: Room): void {
   startTraffic(room);
   startFoxes(room);
   startGate(room);
+  layBasket(room);
   room.lastCall = false;
   room.holdFor = [0, 0];
   room.closedPens = [];
@@ -110,12 +113,14 @@ export function tickRound(room: Room, dt: number): void {
   }
   if (room.phase === 'fieldEnd') {
     room.timeLeft -= dt;
+    tickRest(room);
     if (room.timeLeft > 0) return;
     if (room.course === 'drove' && room.mode === 'trials') {
       // Enough of them got in: they rest, and on you go. Not enough: that's as far as it went.
       const home = room.sheep.filter((q) => !q.lost && isPenned(room.field, q));
       if (home.length < needFor(room.fieldIdx)) return finishRun(room);
-      room.carry = home.map((q) => q.id).slice(0, DROVE_MAX);
+      room.carry = [...home.map((q) => q.id), ...room.back].slice(0, DROVE_MAX);
+      room.back = [];
       room.fieldIdx++;
       return startField(room);
     }
@@ -179,7 +184,12 @@ export function endField(room: Room): void {
   room.fieldScores.push(teams.map((t) => scoreField(room, t)));
   for (const d of room.dogs.values()) [d.dx, d.dz] = [0, 0];
   room.phase = 'fieldEnd';
-  room.timeLeft = room.course === 'drove' && room.mode === 'trials' ? REST_SEC : CARD_SEC;
+  room.timeLeft = CARD_SEC;
+  room.resting = false;
+  // The Drove, and enough of them got in: a proper rest, and a treat each.
+  if (room.course !== 'drove' || room.mode !== 'trials' || room.fieldScores[room.fieldScores.length - 1][0].penned < needFor(room.fieldIdx)) return;
+  room.timeLeft = REST_SEC;
+  startRest(room, room.sheep.filter((s) => s.mood !== MOOD.waiting && (s.lost || !isPenned(room.field, s))).map((s) => s.id));
 }
 
 export function finishRun(room: Room): void {

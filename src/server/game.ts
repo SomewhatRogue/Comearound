@@ -10,6 +10,7 @@ import { BREEDS, COLLARS, DEFAULT_COAT, EYES, botLook, coatsFor, type Breed } fr
 import { botSeats, type ClientMsg, type Look, type PrivateEvent, type ServerMsg } from '../shared/protocol';
 import { cleanFit, staminaFor } from '../shared/fitness';
 import { Rng } from '../shared/rng';
+import { cleanWear } from '../shared/wardrobe';
 import { DOG } from '../shared/tuning';
 import { makeBrain, tickBot } from './bots';
 import { bark, moveDog, separateDogs } from './dogs';
@@ -18,6 +19,7 @@ import { tickGoats } from './goat';
 import { tickFoxes } from './fox';
 import { tickGate } from './gate';
 import { tickTraffic } from './traffic';
+import { noTreats, pick, startTreats, tickTreats, useTrick } from './treats';
 import { tickWind } from './wind';
 import { tickWeather } from './weather';
 import { arriveAt, gatherInHub, pet, setPractising, tickLobby } from './lobby';
@@ -67,6 +69,10 @@ export class GameRoom implements Room {
   traffic: Room['traffic'] = [];
   foxes: Room['foxes'] = [];
   shut = false;
+  resting = false;
+  gone: number[] = [];
+  back: number[] = [];
+  basket = false;
   lastCall = false;
   waitT = 0;
   sweptAt = -99;
@@ -119,6 +125,12 @@ export class GameRoom implements Room {
         break;
       case 'bark':
         bark(this, d);
+        break;
+      case 'treat':
+        useTrick(this, d);
+        break;
+      case 'pick':
+        pick(this, d, m.v);
         break;
       case 'look':
         // Mid-run your dog keeps its coat, but it can get fitter.
@@ -209,7 +221,8 @@ export class GameRoom implements Room {
       else Object.assign(d, { spectator: false, frozen: 0, auto: null, practising: false });
     }
     this.goats = [];
-    [this.traffic, this.foxes, this.carry, this.shut] = [[], [], null, false];
+    [this.traffic, this.foxes, this.carry, this.shut, this.basket, this.resting] = [[], [], null, false, false, false];
+    startTreats(this);
     this.field = PRACTICE;
     gatherInHub(this);
     this.wind = { x: 1, z: 0, s: 0 };
@@ -236,6 +249,7 @@ export class GameRoom implements Room {
       tickTraffic(this, dt);
       tickFoxes(this, dt);
       tickGate(this, dt);
+      tickTreats(this, dt);
     }
     if (this.phase === 'playing' || this.phase === 'lobby') tickFlock(this, dt);
     this.noises = [];
@@ -322,6 +336,7 @@ function clamp(n: number): number {
 
 function cleanLook(l: Partial<Look> | undefined): Look {
   const breed = (BREEDS as readonly string[]).includes(String(l?.breed)) ? (l!.breed as Breed) : 'collie';
+  const wear = cleanWear(l?.wear);
   return {
     name: String(l?.name ?? 'Good dog').replace(/[^\p{L}\p{N} _'-]/gu, '').slice(0, 14) || 'Good dog',
     breed,
@@ -329,15 +344,18 @@ function cleanLook(l: Partial<Look> | undefined): Look {
     collar: COLLARS.includes(String(l?.collar)) ? String(l!.collar) : COLLARS[0],
     eyes: EYES.some((e) => e.id === l?.eyes) ? String(l!.eyes) : 'brown',
     ...(cleanFit(l?.fit) ? { fit: cleanFit(l?.fit) } : {}),
+    ...(Object.keys(wear).length ? { wear } : {}),
     build: Math.max(-2, Math.min(2, Math.round(Number(l?.build) || 0))),
     ...(l?.voice === undefined || l?.voice === null ? {} : { voice: Math.max(-2, Math.min(2, Math.round(Number(l.voice) || 0))) }),
   };
 }
 
+
+
 function blankDog(id: string, token: string, look: Look): Dog {
   return {
     id, token, look, team: 0, x: 0, z: 0, dx: 0, dz: 0, rot: 0, wantSprint: false, wantCrouch: false, posture: 'walk', stillFor: 0,
     stamina: staminaFor(look.fit, false), winded: false, frozen: 0, cower: 0, barkCd: 0, barks: 0, fieldBarks: 0, connected: false, leftAt: 0, heardAt: 0, spectator: false, bot: null,
-    practising: false, pets: 0, petAt: -9, mud: 0,
+    practising: false, pets: 0, petAt: -9, mud: 0, ...noTreats(),
   };
 }

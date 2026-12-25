@@ -5,6 +5,7 @@ import type { CalmStats } from './calm';
 import type { CourseId, FieldDef, Pen } from '../shared/field';
 import type { FieldScore, LeaderRow, Look, Mode, Phase, Posture, PrivateEvent } from '../shared/protocol';
 import type { Rng } from '../shared/rng';
+import type { Perk, Treat, Trick } from '../shared/treats';
 import type { Fox } from './fox';
 import type { Vehicle } from './traffic';
 
@@ -76,6 +77,18 @@ export interface Dog {
   petAt: number;
   /** How muddy the dog is, 0 to 1 (mud wallows quickly, wading slowly). Reset each field. */
   mud: number;
+  /** Treats (treats.ts): powerups for this run; the one in hand and its goes; what it took at this rest;
+   * seconds left of a squeak, a sausage, a roll; and how many it's used. */
+  perks: Perk[];
+  trick: Trick | null;
+  uses: number;
+  picked: Treat | null;
+  offered: Treat[] | null;
+  lureT: number;
+  sausageT: number;
+  rolledT: number;
+  used: number;
+  lastTrick: Trick | null;
 }
 
 export interface Sheep {
@@ -108,6 +121,8 @@ export interface Sheep {
   /** Pudding: seconds into this patch, and the patches she's had enough of (a bit each). */
   fed?: number;
   full?: number;
+  /** Stared at: standing stock still for this long. */
+  heldT?: number;
   order?: number;
 }
 
@@ -170,12 +185,17 @@ export interface Room {
   /** Calm herding so far this field, per team (calm.ts). */
   calm: [CalmStats, CalmStats];
   /** Barks and bleats this tick, for the flock to react to. */
-  noises: { kind: 'bark' | 'bleat' | 'thunder'; x: number; z: number; by: string | null; power?: number }[];
+  noises: { kind: 'bark' | 'bleat' | 'thunder'; x: number; z: number; by: string | null; power?: number; /** How much further than usual it carries. */ far?: number }[];
   /** Tractors and vans on a long drive's roads, and the foxes outside its walls. */
   traffic: Vehicle[];
   foxes: Fox[];
   /** The gate across the way is shut, and how long the flock's stood at it (gate.ts). When a sheep last got swept off (river.ts). */
   shut: boolean;
+  /** The Drove: at a rest, choosing treats; who's gone for good this run, and who the biscuit tin is bringing back; the basket's still out there. */
+  resting: boolean;
+  gone: number[];
+  back: number[];
+  basket: boolean;
   /** The Drove's last few seconds at the gate have been given out. */
   lastCall: boolean;
   waitT: number;
