@@ -3,8 +3,8 @@
  * field you finish pays (shared/wardrobe.ts says how much); a few things only come from doing
  * something, and those are counted here too.
  */
-import { DRIVES, fieldById } from '../shared/field';
-import type { PrivateView, PublicView } from '../shared/protocol';
+import { fieldById } from '../shared/field';
+import type { FieldScore, PrivateView, PublicView } from '../shared/protocol';
 import { needFor, parseLeg } from '../shared/route';
 import { CAST } from '../shared/valley';
 import { SLOTS, WARDROBE, bonesFor, itemOf, type Feat, type Item, type Wear } from '../shared/wardrobe';
@@ -25,7 +25,8 @@ export class Bones {
   run = 0;
   /** Unlocked since the last field began. */
   fresh: Item[] = [];
-  private known = -1;
+  /** The field being played, and how many had been scored before it. */
+  private playing: { id: string; n: number } | null = null;
   private field = '';
   onUnlock: (i: Item) => void = () => {};
 
@@ -80,32 +81,39 @@ export class Bones {
     for (const i of this.all()) if (!had.has(i.id)) (this.fresh.push(i), this.onUnlock(i));
   }
 
-  /** Watch the run: pay up when a field you were in is scored. Coming in halfway pays from the next one. */
+  /**
+   * Watch the run: a field you were playing in has been scored, so pay up. Only ever for one we saw
+   * being played: a reload, or a spell in your own lobby while the host comes back, can't pay twice.
+   */
   watch(pub: PublicView, me: PrivateView): void {
-    const n = pub.phase === 'lobby' ? 0 : pub.fieldScores.length;
     const at = `${pub.fieldId}:${pub.fieldIdx}`;
     if (pub.phase === 'intro' && at !== this.field) [this.field, this.last, this.fresh] = [at, 0, []];
-    if (!n) this.run = 0;
+    if (pub.phase === 'lobby') return void ([this.playing, this.run] = [null, 0]);
     const self = pub.dogs.find((d) => d.id === me.you);
-    if (this.known >= 0 && n === this.known + 1 && self && !self.spectator) this.pay(pub, self.team);
-    this.known = n;
+    const p = this.playing;
+    if (p && self && pub.fieldScores.length > p.n) {
+      this.playing = null;
+      this.pay(pub, pub.fieldScores[p.n], p.id, self.team);
+    }
+    if (pub.phase === 'playing' && self && !self.spectator) this.playing = { id: pub.fieldId, n: pub.fieldScores.length };
   }
 
-  private pay(pub: PublicView, team: 0 | 1): void {
+  private pay(pub: PublicView, scores: FieldScore[], id: string, team: 0 | 1): void {
     const versus = pub.mode === 'versus';
-    const s = pub.fieldScores[pub.fieldScores.length - 1].find((f) => !versus || f.team === team);
+    const s = scores.find((f) => !versus || f.team === team);
     if (!s) return;
-    const leg = parseLeg(pub.fieldId);
+    const leg = parseLeg(id);
     const drove = leg?.kind === 'drove';
     const gate = drove && s.penned >= needFor(leg.n) ? leg.n + 1 : null;
-    this.last = bonesFor(s, { drive: DRIVES.includes(pub.course) && !drove, gate, versus });
+    const drive = !!fieldById(id).drive;
+    this.last = bonesFor(s, { drive: drive && !drove, gate, versus });
     this.n += this.last;
     this.run += this.last;
     this.save();
     this.feat('sheep', s.penned);
     if (s.goatBonus) this.feat('goat');
     if (gate) this.feat('gates', gate, true);
-    if (fieldById(pub.fieldId).drive && s.total && s.penned >= s.total) this.feat('allhome');
+    if (drive && s.total && s.penned >= s.total) this.feat('allhome');
     if (s.roll?.some((r) => r.id === BUTTON && r.order > 0)) this.feat('button');
   }
 

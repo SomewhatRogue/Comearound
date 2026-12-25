@@ -24,11 +24,11 @@ function flower(): THREE.BufferGeometry {
 
 interface Kind { geo: () => THREE.BufferGeometry; colours: string[]; life: number; every: number; face: 'camera' | 'free' | 'ground'; opacity: number; lit?: boolean }
 const KINDS: Record<Puff, Kind> = {
-  leaves: { geo: leaf, colours: ['#d9702b', '#e8a13a', '#b5482c', '#c98a2e'], life: 1.7, every: 0.42, face: 'free', opacity: 1, lit: true },
-  hearts: { geo: heart, colours: ['#ef5f8a', '#f58bab', '#e8466f'], life: 1.3, every: 0.6, face: 'camera', opacity: 1 },
-  bubbles: { geo: () => new THREE.SphereGeometry(0.1, 10, 8), colours: ['#e2f5ff', '#cdeafb', '#f4e4ff'], life: 1.9, every: 0.5, face: 'free', opacity: 0.55 },
-  flowers: { geo: flower, colours: ['#ffffff', '#f49ac0', '#b79be6', '#ffd65c'], life: 4.5, every: 0.7, face: 'ground', opacity: 1, lit: true },
-  stars: { geo: star, colours: ['#ffd23f', '#ffe27a', '#fff3bf'], life: 1.4, every: 0.45, face: 'camera', opacity: 1 },
+  leaves: { geo: leaf, colours: ['#d9702b', '#e8a13a', '#b5482c', '#c98a2e'], life: 1.7, every: 0.34, face: 'free', opacity: 1 },
+  hearts: { geo: heart, colours: ['#ef5f8a', '#f58bab', '#e8466f'], life: 1.4, every: 0.42, face: 'camera', opacity: 1 },
+  bubbles: { geo: () => new THREE.SphereGeometry(0.1, 10, 8), colours: ['#e2f5ff', '#cdeafb', '#f4e4ff'], life: 2, every: 0.36, face: 'free', opacity: 0.72 },
+  flowers: { geo: flower, colours: ['#ffffff', '#f49ac0', '#b79be6', '#ffd65c'], life: 4.5, every: 0.6, face: 'ground', opacity: 1, lit: true },
+  stars: { geo: star, colours: ['#ffd23f', '#ffe27a', '#fff3bf'], life: 1.5, every: 0.3, face: 'camera', opacity: 1 },
   zoom: { geo: () => new THREE.SphereGeometry(0.13, 8, 6), colours: ['#fff1d6', '#f3d9a4'], life: 0.55, every: 0.35, face: 'free', opacity: 0.7 },
   stink: { geo: () => new THREE.SphereGeometry(0.12, 8, 6), colours: ['#9db84a', '#b7c96a', '#7f9c3c'], life: 1.5, every: 0.5, face: 'free', opacity: 0.45 },
 };
@@ -140,8 +140,18 @@ class Ribbon {
       this.pts[0] = { ...at };
     }
     const pos = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
-    const w = 0.05 * size;
-    this.pts.forEach((p, i) => { for (let c = 0; c < 6; c++) for (const e of [0, 1]) pos.setXYZ(i * 12 + c * 2 + e, p.x, p.y + (3 - c - e) * w * Math.min(1, (i + 1) / 5), p.z); });
+    // Out on the road it lies back like a carpet, since you see it from behind; on the stone it stands up.
+    const [flat, up] = still ? [0.2, 1] : [0.95, 0.3];
+    const w = (still ? 0.05 : 0.068) * size;
+    this.pts.forEach((p, i) => {
+      const [a, b] = [this.pts[Math.max(0, i - 1)], this.pts[Math.min(N - 1, i + 1)]];
+      const l = Math.hypot(a.x - b.x, a.z - b.z) || 1;
+      const [sx, sz] = l < 0.01 ? [Math.cos(facing), -Math.sin(facing)] : [(a.z - b.z) / l, -(a.x - b.x) / l];
+      for (let c = 0; c < 6; c++) for (const e of [0, 1]) {
+        const o = (3 - c - e) * w * Math.min(1, (i + 1) / 5);
+        pos.setXYZ(i * 12 + c * 2 + e, p.x + sx * o * flat, p.y + o * up, p.z + sz * o * flat);
+      }
+    });
     pos.needsUpdate = true;
   }
 
@@ -183,7 +193,7 @@ export class Trails {
     if (!b) this.batches.set(kind, (b = new Batch(kind, this.scene)));
     const wide = show ? 0.9 : 0.15;
     const off = () => (Math.random() - 0.5) * wide;
-    b.add(at.x + off(), kind === 'flowers' ? ground : at.y + (show ? Math.random() * 0.4 : 0), at.z + off(), ground, 0.6 + size * 0.5);
+    b.add(at.x + off(), kind === 'flowers' ? ground : at.y + (show ? Math.random() * 0.4 : 0), at.z + off(), ground, (0.6 + size * 0.5) * (show ? 1 : 1.35));
   }
 
   tick(dt: number, camera: THREE.Camera): void {

@@ -362,8 +362,10 @@ function dressBack(id: string, rig: DogRig, f: Fit, look: Look): Flutter[] {
       hung.rotation.x = CAPE_REST;
       rig.front.add(hung);
       flutter.push({ o: hung, kind: 'cape', side: 0 });
-      const c = coat(f.front, f.puff * 1.04, last - 0.75, last - 0.75)[0];
-      a.loft([{ ...c, z: c.z - 0.014 }, { ...c, z: c.z + 0.014 }], '#cf3440', { sides: 16 }).ball(0, c.y - c.dn * Math.cos(c.a ?? 0), c.z + c.dn * Math.sin(c.a ?? 0) + 0.01, 0.026, 0.026, 0.016, '#f3c74b', 10);
+      // Tied at the throat, just below the collar.
+      const c = f.neck;
+      const k = new Kit(a, M(c.x ?? 0, c.y, c.z, -(c.a ?? 0)));
+      k.put(ring({ w: c.w * 1.05, up: c.up * 1.05, dn: c.dn * 1.05 }, 0.034, 0.024), M(0, 0, -0.03), '#cf3440').ball(0, -c.dn * 1.05 - 0.026, -0.03, 0.026, 0.016, 0.026, '#f3c74b', 10);
       break;
     }
     case 'wings': {

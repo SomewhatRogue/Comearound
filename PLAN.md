@@ -2,9 +2,14 @@
 
 ## Current slice
 
+**Treats and the wardrobe** (Claude Opus 5.6, 2026-12-24, branch `long-drive`). Picks at every rest, picnic
+baskets, bones, 38 things to wear that fit all 22 animals. Waiting on Kyle's verdict on prices and on how strong
+the treats are. No wolves for now. Spec: `docs/features/treats-and-wardrobe.md`.
+
+Before that (live since 2026-12-24):
+
 **v2: five roads, one endless** (Claude Opus 5.6, 2026-12-24, branch `long-drive`). Harvest, moor, snow and The
-Drove, playable end to end; waiting on Kyle's verdict on pace and difficulty. Next: treats at the rests,
-night and wolves, unlocks. Spec: `docs/features/the-drove.md`.
+Drove, playable end to end; waiting on Kyle's verdict on pace and difficulty. Spec: `docs/features/the-drove.md`.
 
 Before that:
 

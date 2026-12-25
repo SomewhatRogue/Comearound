@@ -359,6 +359,45 @@ const menu = async (p, v) => {
       await Promise.all([h, f].map((p) => p.context().close().catch(() => {})));
     }
 
+    // P: treats and clothes cross the wire. A leg of The Drove ends, each player picks their own, the rest
+    // gets shorter, the friend uses theirs, both are paid in bones, and the host sees the friend's new hat.
+    if (only('P')) {
+      const { p: h, code } = await host(PORT_MEM, 'Kyle');
+      const f = await joinByCode(PORT_MEM, 'Sam', code);
+      await asGuest(f);
+      await hostHas(h, 1);
+      const bones = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('cb-bones')).n);
+      const was = [await bones(h), await bones(f)];
+      // Through the friend's own wardrobe: a straw hat, bought.
+      for (const q of ['[data-act="sheet"][data-v="dog"]', '[data-page="wear"]', '[data-v="hat:straw"]', '[data-act="buy"]', '#creator [data-act="sheet"]']) { await f.waitForSelector(q, { state: 'attached', timeout: 15000 }); await f.evaluate((s) => document.querySelector(s).click(), q); }
+      const t = { spent: was[1] - (await bones(f)) };
+      await h.waitForFunction(() => window.__GAME_STATE__.pub.dogs.some((d) => d.look.name === 'Sam' && d.look.wear?.hat === 'straw'), null, { timeout: 15000 });
+      await h.evaluate(() => window.__game_actions__.send({ t: 'start', mode: 'trials', course: 'drove', fillBots: false }));
+      await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing', null, { timeout: 40000 });
+      await h.evaluate(() => { const r = window.__solo_room; r.sheep.forEach((s, i) => Object.assign(s, { mood: 0, lost: false, x: Math.cos(i * 2.4) * 2.5, z: -92 + Math.sin(i * 2.4) * 2.5 })); r.timeLeft = 0.5; });
+      for (const p of [h, f]) await p.waitForSelector('[data-act="pick"]', { timeout: 20000 });
+      t.offers = await Promise.all([h, f].map((p) => p.evaluate(() => window.__GAME_STATE__.me.offer)));
+      // The one with goes, so there's something to use.
+      const take = (p) => p.evaluate(() => { const b = [...document.querySelectorAll('[data-act="pick"]')].find((q) => /goes/.test(q.textContent)); b.click(); return b.dataset.v; });
+      t.friend = await take(f);
+      await h.waitForFunction(() => window.__GAME_STATE__.pub.dogs.find((d) => d.look.name === 'Sam').picked, null, { timeout: 10000 });
+      const from = Date.now();
+      t.host = await take(h);
+      await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'intro', null, { timeout: 15000 });
+      t.restCutTo = Math.round((Date.now() - from) / 100) / 10;
+      await f.waitForFunction(() => window.__GAME_STATE__.pub.phase === 'playing', null, { timeout: 40000 });
+      const mine = () => f.evaluate(() => { const g = window.__GAME_STATE__; const d = g.pub.dogs.find((q) => q.id === g.me.you); return { trick: d.trick, uses: d.uses, used: d.used }; });
+      t.before = await mine();
+      await f.keyboard.press('f');
+      await f.waitForFunction(() => { const g = window.__GAME_STATE__; return g.pub.dogs.find((q) => q.id === g.me.you).used > 0; }, null, { timeout: 10000 });
+      t.after = await mine();
+      t.earned = [(await bones(h)) - was[0], (await bones(f)) - was[1] + t.spent];
+      t.ok = t.spent === 25 && t.before.trick === t.friend && t.after.uses === t.before.uses - 1 && t.restCutTo < 9 && t.earned.every((n) => n > 10);
+      report.scenarios['P: treats, bones and a new hat, between two browsers'] = t;
+      note(`P: ${JSON.stringify(t)}`);
+      await Promise.all([h, f].map((p) => p.context().close().catch(() => {})));
+    }
+
     // F: the friend opens the code while the host's game is closed; they wait (never host it);
     // the host opens their own link again (same device, new tab) and the friend joins.
     if (only('F')) {

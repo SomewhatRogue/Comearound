@@ -2,6 +2,31 @@
 
 Newest first. Each entry says what was decided and why, signed with the model.
 
+## 2026-12-24: Treats, bones and the wardrobe (Claude Opus 5.6)
+
+Kyle: "push all this to main I love it and lets ignore wolves for now lets get to treats and cosmetic
+unlocks". Main went live with the five roads; this is on `long-drive`.
+
+**Everyone picks their own treat.** Not a pack vote: nobody waits for an argument, and two players end up with
+different dogs. Three on offer, always one to use and mostly powerups you haven't got. The rest is 18 s and
+cuts to 3 once everybody has picked, so solo players aren't kept waiting. If you don't pick, you get the first.
+
+**One treat to use at a time, one button.** A phone already has three. The fourth sits above Sprint and is only
+there while you're holding something. F on a keyboard.
+
+**Treats beat trouble, they don't win for you.** Boots answer rivers and bogs, Steady On answers storms, Guard Dog
+and Something Dead answer foxes. The Squeaky Toy is the strong one (sheep come TO you), so it has three goes.
+
+**Looks only cost bones, and bones only buy looks.** Nothing that was free costs anything now. About 15 to 40
+bones a field against 20 to 150 an item: the first hat after one field, all of it in four or five hours. Eight
+things can't be bought, only earned. The Santa hat is free in December and yours to keep.
+
+**One maker per item, fitted by the dog.** Each dog hands over its own measurements (skull, eyes, nose, collar ring,
+body rings), so jumpers and coats are the dog's own skin a little further out and nothing was fitted by hand
+to 22 animals. Name tags lift clear of hats: from behind they hid them.
+
+**The bots wear a thing each**, so you see there are clothes before you find the wardrobe.
+
 ## 2026-12-24: Waves, passing weather, a river that takes you with it, and a shut gate (Claude Opus 5.6)
 
 Kyle: rain, low visibility and lightning for some parts; harder, then a reprieve; a river with some

@@ -33,6 +33,8 @@ This project is separate from Kyle's Unity games (The Old Gods, the drone game).
 - **Generated roads and The Drove**: read `docs/features/the-drove.md`. `scripts/road-bench.ts harvest|moor|snow|drove [runs]`
   is their bench, `ROADS='harvest:11:0@gate+run,drove:7:3@sky' node scripts/road-shots.cjs` their pictures (build first).
   A leg is built from its id by `route.ts`: change the builder and every road changes, so rerun the tests.
+- **Treats and the wardrobe**: read `docs/features/treats-and-wardrobe.md`. New clothes go at the end of their slot's
+  list. Pictures: `WEAR='hat:straw+face:specs,neck:scarf' BREEDS=pug,sheepdog,chicken node scripts/dog-sheet.cjs`.
 - **Menus:** the signpost is `home.ts` + `home.css`, its sheets `hub.ts`, the dog creator `creator.ts`.
   Pictures: solo build, then `SIZE=phone|wide|desk SHOTS='home,dog>[data-v="dog"]' node scripts/menu-shots.cjs`.
   Look at all three sizes, and run `node scripts/swipe-check.cjs` (page-wide swipes are blocked unless

@@ -3,7 +3,7 @@
 **Built (2026-12-24, Claude Opus 5.6):** step 1 below, plus waves, weather by the stretch, the ford with a
 current and the shut gate. How it works: `src/shared/route.ts` (what a leg has on it),
 `src/server/{fox,traffic,river,gate}.ts`, `src/client/valley/{lands,routes,gateway}.ts`. Why: `docs/DECISIONS.md`.
-**Not built:** treats, forks, night and wolves, bones and the wardrobe, the Daily Drove.
+**Built since:** treats, bones and the wardrobe (`treats-and-wardrobe.md`). **Not built:** forks, night and wolves (Kyle: "ignore wolves for now"), the Daily Drove.
 To add a new trouble: a name in `Trouble`, a line in `SAY_NEW`, a chip in `client/valley/routes.ts`, a place in
 `LATER`, and what it puts on the road in `build()`. Then `scripts/road-bench.ts` and `scripts/road-shots.cjs`.
 
